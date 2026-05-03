@@ -1,0 +1,200 @@
+// Konfigurasi Database
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// 1. Entitas Pengguna (Customer, Admin, Driver, Mitra)
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  phone        String   @unique // Nomor WhatsApp
+  password     String
+  role         Role     @default(CUSTOMER)
+  address      String?
+  createdAt    DateTime @default(now())
+  
+  // Relasi
+  vehicles     CustomerVehicle[]
+  orders       Order[]  @relation("CustomerOrders")
+  driverOrders Order[]  @relation("DriverOrders")
+  mitraProfile Mitra?   // Jika role MITRA
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+  DRIVER
+  MITRA
+}
+
+// 1b. Entitas Kendaraan Customer (3NF)
+model CustomerVehicle {
+  id          String   @id @default(uuid())
+  customerId  String
+  plateNumber String   @unique
+  brand       String
+  model       String?
+  createdAt   DateTime @default(now())
+
+  // Relasi
+  customer    User     @relation(fields: [customerId], references: [id])
+  orders      Order[]
+}
+
+// 2. Entitas Mitra (Bengkel) - Berisi detail operasional
+model Mitra {
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  name         String   // Nama Bengkel
+  address      String
+  imageUrl     String?  // Foto Profil / Banner Bengkel
+  status       MitraStatus @default(INACTIVE)
+  latitude     Float?
+  longitude    Float?
+  createdAt    DateTime @default(now())
+
+  // Relasi
+  user         User     @relation(fields: [userId], references: [id])
+  orders       Order[]
+  products     MasterItem[] // Produk khusus bengkel ini
+}
+
+enum MitraStatus {
+  ACTIVE
+  INACTIVE
+}
+
+// 3. Entitas Master Data (Harga Transparan)
+model MasterItem {
+  id           String   @id @default(uuid())
+  name         String
+  type         ItemType // JASA atau SPAREPART
+  price        Float    // Harga tetap (HET)
+  description  String?
+  imageUrl     String?  // Foto Produk/Jasa
+  mitraId      String?  // Jika null = Global. Jika ada ID = Milik bengkel tersebut.
+  deletedAt    DateTime? // Untuk Soft Delete
+  createdAt    DateTime @default(now())
+
+  // Relasi
+  mitra        Mitra?   @relation(fields: [mitraId], references: [id])
+  orderItems   OrderItem[]
+
+  @@unique([name, mitraId])
+}
+
+enum ItemType {
+  SERVICE
+  PART
+}
+
+enum OrderStatus {
+  PENDING
+  DRIVER_ASSIGNED
+  AT_MITRA
+  WAITING_APPROVAL
+  IN_PROGRESS
+  COMPLETED
+  DELIVERING
+  FINISHED
+  CANCELLED
+}
+
+enum ServiceType {
+  PICKUP_DELIVERY  // Antar Jemput
+  ON_SITE         // Servis Panggilan (Mekanik Datang)
+}
+
+// 4. Entitas Transaksi Utama (Order / Booking)
+model Order {
+  id              String      @id @default(uuid())
+  ticketId        String      @unique // Misal: OTC-12345
+  customerId      String
+  mitraId         String?     // Di-assign oleh admin
+  driverId        String?     // Di-assign oleh admin (Mekanik atau Driver)
+  vehicleId       String
+  serviceType     ServiceType @default(PICKUP_DELIVERY)
+  complaint       String      @db.Text
+  diagnosis       String?     @db.Text // Hasil pengecekan mekanik
+  inspectionNotes String?     @db.Text // Catatan tambahan pengecekan
+  status          OrderStatus @default(PENDING)
+  
+  // Lokasi Pin Point
+  latitude        Float?
+  longitude       Float?
+  pickupAddress   String?     // Teks alamat lengkap
+  
+  serviceCost     Float       @default(0) 
+  deliveryFee     Float       @default(0) // Biaya penanganan (antar jemput / panggilan)
+  totalPrice      Float       @default(0)
+  pickupSchedule  DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  // Relasi
+  customer        User        @relation("CustomerOrders", fields: [customerId], references: [id])
+  mitra           Mitra?      @relation(fields: [mitraId], references: [id])
+  driver          User?       @relation("DriverOrders", fields: [driverId], references: [id])
+  vehicle         CustomerVehicle @relation(fields: [vehicleId], references: [id])
+  items           OrderItem[]
+  payment         PaymentTransaction?
+  statusHistory   OrderStatusHistory[]
+}
+
+// 5. Entitas Detail Order (Nota / Jobcard)
+model OrderItem {
+  id              String      @id @default(uuid())
+  orderId         String
+  itemId          String
+  quantity        Int         @default(1)
+  priceSnapshot   Float       // Menyimpan harga master saat order dibuat
+  isApproved      Boolean     @default(true) // False jika menunggu WA Approval dari customer
+
+  // Relasi
+  order           Order       @relation(fields: [orderId], references: [id])
+  item            MasterItem  @relation(fields: [itemId], references: [id])
+}
+
+// 6. Entitas Riwayat Status Order (Audit Trail)
+model OrderStatusHistory {
+  id         String      @id @default(uuid())
+  orderId    String
+  status     OrderStatus
+  notes      String?
+  createdAt  DateTime    @default(now())
+
+  // Relasi
+  order      Order       @relation(fields: [orderId], references: [id])
+}
+
+// 7. Entitas Transaksi Pembayaran
+model PaymentTransaction {
+  id            String         @id @default(uuid())
+  orderId       String         @unique
+  amount        Float
+  paymentMethod PaymentMethod?
+  status        PaymentStatus  @default(PENDING)
+  referenceCode String?        @unique // Misal: ID Midtrans atau referensi mutasi bank
+  paidAt        DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  // Relasi
+  order         Order          @relation(fields: [orderId], references: [id])
+}
+
+enum PaymentMethod {
+  CASH
+  TRANSFER
+  E_WALLET
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}

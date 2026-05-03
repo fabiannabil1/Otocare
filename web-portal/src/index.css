@@ -1,0 +1,211 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+  /* McMaster-Inspired Industrial Palette */
+  --bg-primary: #ffffff;
+  --bg-secondary: #f4f4f4;
+  --bg-tertiary: #ebebeb;
+  --bg-surface: #ffffff;
+  
+  /* Brand Colors - Automotive Orange & Charcoal */
+  --brand-primary: #ff5e00;
+  --brand-dark: #cc4b00;
+  --brand-charcoal: #1a1d23;
+  --brand-glow: transparent;
+
+  /* Text Colors */
+  --text-primary: #000000;
+  --text-secondary: #333333;
+  --text-muted: #666666;
+
+  /* Status Colors (Industrial/Solid) */
+  --success: #1b5e20;
+  --warning: #f57f17;
+  --danger: #b71c1c;
+  --info: #0d47a1;
+
+  /* UI Tokens - Rigid & Sharp */
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --border-color: #222222;
+  
+  --transition-fast: 0.1s ease;
+  
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100vh;
+}
+
+/* Scrollbar Style - Industrial */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--bg-secondary); }
+::-webkit-scrollbar-thumb { background: var(--brand-charcoal); border: 2px solid var(--bg-secondary); }
+::-webkit-scrollbar-thumb:hover { background: var(--brand-primary); }
+
+/* Typography */
+h1, h2, h3, h4, h5, h6 {
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+  margin-bottom: 0.75rem;
+}
+
+h1 { font-size: 1.75rem; border-bottom: 3px solid var(--brand-charcoal); padding-bottom: 8px; margin-bottom: 1.5rem; }
+h2 { font-size: 1.4rem; border-bottom: 2px solid var(--brand-charcoal); padding-bottom: 4px; }
+
+p { color: var(--text-secondary); margin-bottom: 1rem; font-size: 0.95rem; }
+
+/* Components */
+.card, .glass-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  transition: background-color var(--transition-fast);
+}
+
+.card:hover {
+  background-color: var(--bg-secondary);
+}
+
+/* Layout */
+.container {
+  width: 100%;
+  margin: 0;
+  padding: 0 24px;
+}
+
+/* Forms - Industrial Catalog Style */
+.input-group {
+  margin-bottom: 1.25rem;
+}
+
+.input-group label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.input-field {
+  background-color: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+  outline: none;
+  width: 100%;
+  transition: border-color var(--transition-fast);
+}
+
+.input-field:focus {
+  border-color: var(--brand-primary);
+  box-shadow: inset 0 0 0 1px var(--brand-primary);
+}
+
+/* Buttons - Sharp & Bold */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 20px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--brand-charcoal);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  text-decoration: none;
+}
+
+.btn-primary {
+  background-color: var(--brand-charcoal);
+  color: #ffffff;
+}
+
+.btn-primary:hover {
+  background-color: var(--brand-primary);
+  border-color: var(--brand-primary);
+}
+
+.btn-secondary {
+  background-color: transparent;
+  color: var(--brand-charcoal);
+}
+
+.btn-secondary:hover {
+  background-color: var(--brand-charcoal);
+  color: #ffffff;
+}
+
+.btn-full { width: 100%; }
+
+/* Status Badges - Solid */
+.badge {
+  padding: 2px 8px;
+  border-radius: 0px;
+  font-size: 0.65rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  border: 1px solid currentColor;
+}
+
+.badge-pending { background: #fffde7; color: var(--warning); }
+.badge-progress { background: #e3f2fd; color: var(--info); }
+.badge-success { background: #e8f5e9; color: var(--success); }
+.badge-danger { background: #ffebee; color: var(--danger); }
+
+/* Grid / Tables */
+.data-grid {
+  display: grid;
+  border: 1px solid var(--border-color);
+}
+
+.data-row {
+  display: grid;
+  border-bottom: 1px solid var(--border-color);
+  padding: 12px;
+}
+
+.data-row:nth-child(even) {
+  background-color: var(--bg-secondary);
+}
+
+.data-row:last-child {
+  border-bottom: none;
+}
+
+/* Utilities */
+.text-brand { color: var(--brand-primary); }
+.text-center { text-align: center; }
+.mb-4 { margin-bottom: 1.5rem; }
+.flex { display: flex; }
+.flex-col { display: flex; flex-direction: column; }
+.items-center { align-items: center; }
+.justify-between { justify-content: space-between; }
+.gap-4 { gap: 1rem; }
+.mt-4 { margin-top: 1rem; }

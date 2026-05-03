@@ -1,0 +1,72 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import Login from './pages/Login';
+import Register from './pages/Register';
+import RegisterMitra from './pages/RegisterMitra';
+
+// Customer Pages
+import CustomerLayout from './components/CustomerLayout';
+import ExploreMitra from './pages/customer/ExploreMitra';
+import CustomerDashboard from './pages/customer/Dashboard';
+import Garasi from './pages/customer/Garasi';
+import Booking from './pages/customer/Booking';
+import CustomerHistory from './pages/customer/History';
+import MapExplore from './pages/customer/MapExplore';
+
+// Mitra Pages
+import MitraLayout from './components/MitraLayout';
+import MitraDashboard from './pages/mitra/Dashboard';
+import JobDetail from './pages/mitra/JobDetail';
+import MitraProducts from './pages/mitra/Products';
+
+// Driver Pages
+import DriverLayout from './components/DriverLayout';
+import DriverDashboard from './pages/driver/Dashboard';
+
+// Halaman sementara untuk dashboard
+const DashboardPlaceholder = ({ role }: { role: string }) => (
+  <div className="container flex flex-col items-center justify-center" style={{ minHeight: '100vh' }}>
+    <div className="glass-panel text-center">
+      <h2>Dashboard {role}</h2>
+      <p className="mt-2 text-brand">Segera hadir!</p>
+    </div>
+  </div>
+);
+
+function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/register-mitra" element={<RegisterMitra />} />
+          
+          <Route path="/customer" element={<CustomerLayout />}>
+            <Route index element={<ExploreMitra />} />
+            <Route path="map" element={<MapExplore />} />
+            <Route path="dashboard" element={<CustomerDashboard />} />
+            <Route path="garasi" element={<Garasi />} />
+            <Route path="booking/:mitraId" element={<Booking />} />
+            <Route path="riwayat" element={<CustomerHistory />} />
+          </Route>
+
+          <Route path="/mitra" element={<MitraLayout />}>
+            <Route index element={<MitraDashboard />} />
+            <Route path="products" element={<MitraProducts />} />
+            <Route path="job/:id" element={<JobDetail />} />
+            <Route path="history" element={<DashboardPlaceholder role="Riwayat Mitra" />} />
+          </Route>
+
+          <Route path="/driver" element={<DriverLayout />}>
+            <Route index element={<DriverDashboard />} />
+            <Route path="history" element={<DashboardPlaceholder role="Riwayat Driver" />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
+
+export default App;

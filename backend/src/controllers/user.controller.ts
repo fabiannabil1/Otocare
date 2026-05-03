@@ -1,0 +1,148 @@
+import { Request, Response } from 'express';
+import * as userService from '../services/user.service';
+
+// POST /api/v1/user/auth/register
+export const register = async (req: Request, res: Response) => {
+  try {
+    const { name, phone, password, address } = req.body;
+    if (!name || !phone || !password) {
+      res.status(400).json({ error: 'Nama, nomor HP, dan password wajib diisi.' });
+      return;
+    }
+    const result = await userService.registerCustomer(name, phone, password, address);
+    res.status(201).json({ message: 'Registrasi berhasil.', data: result });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// POST /api/v1/user/auth/login
+export const login = async (req: Request, res: Response) => {
+  try {
+    const { phone, password } = req.body;
+    if (!phone || !password) {
+      res.status(400).json({ error: 'Nomor HP dan password wajib diisi.' });
+      return;
+    }
+    const result = await userService.loginUser(phone, password);
+    res.json({ message: 'Login berhasil.', data: result });
+  } catch (err: any) {
+    res.status(401).json({ error: err.message });
+  }
+};
+
+// GET /api/v1/user/services
+export const getServices = async (req: Request, res: Response) => {
+  try {
+    const { mitraId } = req.query;
+    const services = await userService.getServiceCatalog(mitraId as string);
+    res.json({ data: services });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// GET /api/v1/user/mitra
+export const getActiveMitra = async (_req: Request, res: Response) => {
+  try {
+    const mitra = await userService.getActiveMitra();
+    res.json({ data: mitra });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// POST /api/v1/user/vehicles
+export const registerVehicle = async (req: Request, res: Response) => {
+  try {
+    const { plateNumber, brand, model } = req.body;
+    if (!plateNumber || !brand) {
+      res.status(400).json({ error: 'Plat nomor dan merk kendaraan wajib diisi.' });
+      return;
+    }
+    const vehicle = await userService.registerVehicle(req.user!.id, plateNumber, brand, model);
+    res.status(201).json({ message: 'Kendaraan berhasil didaftarkan.', data: vehicle });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// GET /api/v1/user/vehicles
+export const getMyVehicles = async (req: Request, res: Response) => {
+  try {
+    const vehicles = await userService.getMyVehicles(req.user!.id);
+    res.json({ data: vehicles });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// POST /api/v1/user/orders
+export const createOrder = async (req: Request, res: Response) => {
+  try {
+    const customerId = req.user!.id;
+    const { mitraId, vehicleId, complaint, pickupSchedule, address, latitude, longitude, serviceType, serviceIds } = req.body;
+
+    if (!mitraId || !vehicleId || !complaint || !address || !serviceIds?.length) {
+      res.status(400).json({ error: 'Bengkel tujuan, kendaraan, keluhan, alamat, dan minimal 1 layanan wajib diisi.' });
+      return;
+    }
+
+    const order = await userService.createOrder(customerId, {
+      mitraId, vehicleId, complaint, pickupSchedule, address, latitude, longitude, 
+      serviceType: serviceType || 'PICKUP_DELIVERY', 
+      serviceIds,
+    });
+    res.status(201).json({ message: 'Order berhasil dibuat.', data: order });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// GET /api/v1/user/orders
+export const getMyOrders = async (req: Request, res: Response) => {
+  try {
+    const orders = await userService.getMyOrders(req.user!.id, req.user!.role);
+    res.json({ data: orders });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// GET /api/v1/user/orders/:id
+export const getOrderDetail = async (req: Request, res: Response) => {
+  try {
+    const order = await userService.getOrderDetail(req.params.id as string, req.user!.id, req.user!.role);
+    res.json({ data: order });
+  } catch (err: any) {
+    res.status(404).json({ error: err.message });
+  }
+};
+
+// POST /api/v1/user/orders/:id/approve
+export const approveOrder = async (req: Request, res: Response) => {
+  try {
+    const { approve } = req.body; // true = setuju, false = tolak
+    if (typeof approve !== 'boolean') {
+      res.status(400).json({ error: 'Field "approve" (boolean) wajib diisi.' });
+      return;
+    }
+    const order = await userService.approveAdditionalItems(req.params.id as string, req.user!.id, approve);
+    res.json({
+      message: approve ? 'Item tambahan disetujui.' : 'Item tambahan ditolak.',
+      data: order,
+    });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+export const driverUpdateStatus = async (req: Request, res: Response) => {
+  try {
+    const { status } = req.body;
+    const order = await userService.driverUpdateOrderStatus(req.params.id, req.user!.id, status);
+    res.json({ message: 'Status berhasil diperbarui oleh Driver.', data: order });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
