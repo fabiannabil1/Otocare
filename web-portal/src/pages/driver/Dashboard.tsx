@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { MapPin, Phone, User, Navigation, CheckCircle, Package } from 'lucide-react';
+import { MapPin, Phone, User, Navigation, CheckCircle, Package, AlertCircle, Bell, Clock, Truck } from 'lucide-react';
 
 const DriverDashboard = () => {
   const [jobs, setJobs] = useState<any[]>([]);
@@ -8,16 +8,15 @@ const DriverDashboard = () => {
 
   const fetchJobs = async () => {
     try {
-      const res = await axios.get('/user/orders'); // Driver uses the same endpoint but filtered on server or client?
-      // In MVP, we filter by driverId on client if API is shared, but better if backend handles it.
-      // Let's assume backend returns jobs relevant to the driver.
-      setJobs(res.data.data.filter((o: any) => 
-        o.status === 'DRIVER_ASSIGNED' || 
-        o.status === 'READY_FOR_DELIVERY' || 
-        o.status === 'DELIVERING'
-      ));
+      const res = await axios.get('/user/orders');
+      // All statuses where the driver is still "owning" the task
+      const activeStatuses = [
+        'DRIVER_ASSIGNED', 'ARRIVED_AT_PICKUP', 'AT_MITRA', 
+        'IN_PROGRESS', 'WAITING_APPROVAL', 'COMPLETED', 'DELIVERING'
+      ];
+      setJobs(res.data.data.filter((o: any) => activeStatuses.includes(o.status)));
     } catch (err) {
-      console.error(err);
+      console.error('Failed to fetch driver jobs', err);
     } finally {
       setIsLoading(false);
     }
@@ -25,6 +24,9 @@ const DriverDashboard = () => {
 
   useEffect(() => {
     fetchJobs();
+    // Poll for new tasks every 30 seconds
+    const interval = setInterval(fetchJobs, 30000);
+    return () => clearInterval(interval);
   }, []);
 
   const handleUpdateStatus = async (orderId: string, currentStatus: string) => {
@@ -32,17 +34,20 @@ const DriverDashboard = () => {
     let confirmMsg = '';
 
     if (currentStatus === 'DRIVER_ASSIGNED') {
-      nextStatus = 'IN_WORKSHOP';
-      confirmMsg = 'Konfirmasi motor sudah tiba di Bengkel?';
-    } else if (currentStatus === 'READY_FOR_DELIVERY') {
+      nextStatus = 'ARRIVED_AT_PICKUP';
+      confirmMsg = 'Konfirmasi Anda sudah tiba di lokasi penjemputan customer?';
+    } else if (currentStatus === 'ARRIVED_AT_PICKUP') {
+      nextStatus = 'AT_MITRA';
+      confirmMsg = 'Konfirmasi motor sudah Anda terima dan sekarang sudah tiba di Bengkel?';
+    } else if (currentStatus === 'COMPLETED') {
       nextStatus = 'DELIVERING';
-      confirmMsg = 'Mulai antar motor ke pelanggan?';
+      confirmMsg = 'Mulai antar motor kembali ke pelanggan?';
     } else if (currentStatus === 'DELIVERING') {
       nextStatus = 'FINISHED';
-      confirmMsg = 'Konfirmasi motor sudah diterima pelanggan?';
+      confirmMsg = 'Konfirmasi motor sudah diterima kembali oleh pelanggan?';
     }
 
-    if (!window.confirm(confirmMsg)) return;
+    if (nextStatus && !window.confirm(confirmMsg)) return;
 
     try {
       await axios.patch(`/user/orders/${orderId}/driver-status`, { status: nextStatus });
@@ -53,88 +58,168 @@ const DriverDashboard = () => {
     }
   };
 
+  const pickupTasks = jobs.filter(j => j.status === 'DRIVER_ASSIGNED' || j.status === 'ARRIVED_AT_PICKUP');
+  const inWorkshopTasks = jobs.filter(j => j.status === 'AT_MITRA' || j.status === 'IN_PROGRESS' || j.status === 'WAITING_APPROVAL');
+  const deliveryTasks = jobs.filter(j => j.status === 'COMPLETED' || j.status === 'DELIVERING');
+
   return (
     <div className="animate-fade-in">
-      <div className="mb-4">
-        <h2>Tugas Penjemputan & Pengantaran</h2>
-        <p>Daftar tugas aktif Anda hari ini.</p>
+      <div className="mb-6">
+        <h1 style={{ borderBottom: '3px solid #000', margin: 0, paddingBottom: '10px' }}>PANEL PETUGAS LAPANGAN</h1>
+        <p style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', marginTop: '8px' }}>
+          Tanggung jawab tugas Anda dari penjemputan hingga unit diterima kembali oleh pelanggan
+        </p>
       </div>
 
       {isLoading ? (
-        <p>Memuat tugas...</p>
-      ) : jobs.length === 0 ? (
-        <div className="glass-panel text-center py-5">
-          <Navigation size={48} color="var(--text-muted)" className="mx-auto mb-3" />
-          <h3 className="mb-2">Tidak Ada Tugas Aktif</h3>
-          <p>Belum ada motor yang perlu dijemput atau diantar.</p>
-        </div>
+        <p style={{ fontWeight: 800 }}>MEMUAT DATA TUGAS...</p>
       ) : (
-        <div className="flex flex-col gap-4">
-          {jobs.map(job => (
-            <div key={job.id} className="glass-panel" style={{ borderLeft: '4px solid var(--brand-primary)' }}>
-              <div className="flex justify-between items-start mb-3">
-                <div>
-                  <div style={{ fontWeight: 700 }}>{job.ticketId}</div>
-                  <div className="badge badge-progress" style={{ marginTop: '4px' }}>
-                    {job.status === 'DRIVER_ASSIGNED' ? 'PENJEMPUTAN' : 'PENGANTARAN'}
-                  </div>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                   <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Plat Nomor</div>
-                   <div style={{ fontWeight: 600 }}>{job.vehicle?.plateNumber}</div>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
-                <div>
-                  <div className="flex items-center gap-2 mb-1" style={{ fontSize: '0.875rem', fontWeight: 600 }}>
-                    <User size={14} color="var(--brand-primary)" /> Customer
-                  </div>
-                  <div style={{ fontSize: '0.875rem' }}>{job.customer?.name}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--brand-primary)' }}>{job.customer?.phone}</div>
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 mb-1" style={{ fontSize: '0.875rem', fontWeight: 600 }}>
-                    <Package size={14} color="var(--brand-primary)" /> Bengkel Tujuan
-                  </div>
-                  <div style={{ fontSize: '0.875rem' }}>{job.mitra?.name}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{job.mitra?.address}</div>
-                </div>
-              </div>
-
-              <div className="p-3 mb-4 rounded" style={{ background: 'var(--bg-tertiary)', border: '1px solid var(--glass-border)' }}>
-                <div className="flex items-start gap-2">
-                  <MapPin size={16} color="var(--danger)" style={{ marginTop: '2px' }} />
-                  <div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                      {job.status === 'DRIVER_ASSIGNED' ? 'Lokasi Jemput (Customer)' : 'Lokasi Antar (Customer)'}
-                    </div>
-                    <div style={{ fontSize: '0.875rem', fontWeight: 500 }}>{job.pickupAddress}</div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex gap-2">
-                <button 
-                  className="btn btn-primary btn-full"
-                  onClick={() => handleUpdateStatus(job.id, job.status)}
-                >
-                  <CheckCircle size={18} className="mr-2" />
-                  {job.status === 'DRIVER_ASSIGNED' ? 'Sudah Tiba di Bengkel' : 
-                   job.status === 'READY_FOR_DELIVERY' ? 'Mulai Antar' : 'Selesai Antar'}
-                </button>
-                <a 
-                  href={`https://wa.me/${job.customer?.phone}`} 
-                  className="btn btn-secondary"
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <Phone size={18} />
-                </a>
-              </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '40px' }}>
+          
+          {/* PHASE 1: PICKUP */}
+          <section>
+            <div className="flex items-center gap-2 mb-4">
+               <Bell size={20} color={pickupTasks.length > 0 ? '#ff5e00' : '#888'} />
+               <h2 style={{ fontSize: '1.1rem', margin: 0, border: 'none' }}>TAHAP 1: PENJEMPUTAN UNIT</h2>
+               {pickupTasks.length > 0 && <span className="badge badge-danger" style={{ borderRadius: '50%', width: '20px', height: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>{pickupTasks.length}</span>}
             </div>
-          ))}
+
+            {pickupTasks.length === 0 ? (
+              <div className="card text-center py-10" style={{ border: '2px dashed #ccc', background: '#f9f9f9' }}>
+                <p style={{ fontSize: '0.8rem', fontWeight: 700, color: '#999' }}>TIDAK ADA TUGAS PENJEMPUTAN</p>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                {pickupTasks.map(job => (
+                  <div key={job.id} className="card" style={{ border: `3px solid ${job.status === 'ARRIVED_AT_PICKUP' ? 'var(--success)' : '#ff5e00'}`, background: job.status === 'ARRIVED_AT_PICKUP' ? '#f6fff9' : '#fff9f5' }}>
+                    <div className="flex justify-between items-center mb-4">
+                      <div className="flex items-center gap-2">
+                        {job.status === 'ARRIVED_AT_PICKUP' ? <CheckCircle size={18} color="var(--success)" /> : <AlertCircle size={18} color="#ff5e00" />}
+                        <span style={{ fontWeight: 900, fontSize: '1.1rem' }}>{job.ticketId}</span>
+                      </div>
+                      <div className="badge" style={{ background: job.status === 'ARRIVED_AT_PICKUP' ? 'var(--success)' : '#ff5e00', color: '#fff' }}>
+                        {job.status === 'ARRIVED_AT_PICKUP' ? 'SUDAH DI LOKASI' : 'JEMPUT SEKARANG'}
+                      </div>
+                    </div>
+                    
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
+                       <div>
+                          <div style={{ fontSize: '0.65rem', fontWeight: 900, color: '#888' }}>LOKASI PELANGGAN</div>
+                          <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>{job.customer?.name.toUpperCase()}</div>
+                          <div style={{ fontSize: '0.8rem', fontWeight: 700, marginTop: '4px' }}>{job.pickupAddress}</div>
+                       </div>
+                       <div>
+                          <div style={{ fontSize: '0.65rem', fontWeight: 900, color: '#888' }}>UNIT MOTOR</div>
+                          <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>{job.vehicle?.plateNumber}</div>
+                          <div style={{ fontSize: '0.8rem', color: '#666', fontWeight: 600 }}>{job.vehicle?.brand} - {job.vehicle?.model}</div>
+                       </div>
+                    </div>
+
+                    <div className="flex gap-3">
+                      {job.status === 'DRIVER_ASSIGNED' ? (
+                        <button 
+                          className="btn btn-primary flex-1" 
+                          style={{ padding: '12px', fontWeight: 900 }}
+                          onClick={() => handleUpdateStatus(job.id, job.status)}
+                        >
+                          SAYA SUDAH DI LOKASI PENJEMPUTAN
+                        </button>
+                      ) : (
+                        <button 
+                          className="btn flex-1" 
+                          style={{ padding: '12px', fontWeight: 900, background: 'var(--success)', color: '#fff', border: 'none' }}
+                          onClick={() => handleUpdateStatus(job.id, job.status)}
+                        >
+                          UNIT DITERIMA & TIBA DI BENGKEL
+                        </button>
+                      )}
+                      <a 
+                        href={`https://wa.me/${job.customer?.phone}`} 
+                        target="_blank" rel="noreferrer"
+                        className="btn btn-secondary"
+                        style={{ padding: '12px' }}
+                      >
+                        <Phone size={18} />
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* PHASE 2: AT WORKSHOP (MONITORING) */}
+          <section>
+            <div className="flex items-center gap-2 mb-4">
+               <Clock size={20} color="#888" />
+               <h2 style={{ fontSize: '1.1rem', margin: 0, border: 'none', color: '#888' }}>TAHAP 2: PROSES DI BENGKEL (MONITORING)</h2>
+            </div>
+            
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+               {inWorkshopTasks.length === 0 ? (
+                 <p style={{ fontSize: '0.75rem', color: '#aaa', fontStyle: 'italic' }}>Tidak ada motor pengerjaan Anda di bengkel.</p>
+               ) : (
+                 inWorkshopTasks.map(job => (
+                   <div key={job.id} style={{ background: '#eee', padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: '1px solid #ddd' }}>
+                      <div>
+                        <div style={{ fontWeight: 800, fontSize: '0.8rem' }}>{job.ticketId} - {job.vehicle?.plateNumber}</div>
+                        <div style={{ fontSize: '0.6rem', color: '#666', fontWeight: 700 }}>PEMILIK: {job.customer?.name.toUpperCase()}</div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="badge" style={{ background: '#888', color: '#fff', fontSize: '0.6rem' }}>
+                          {job.status === 'WAITING_APPROVAL' ? 'MENUNGGU ACC BIAYA' : 'SEDANG DISERVIS'}
+                        </span>
+                      </div>
+                   </div>
+                 ))
+               )}
+            </div>
+          </section>
+
+          {/* PHASE 3: DELIVERY */}
+          <section>
+            <div className="flex items-center gap-2 mb-4">
+               <Truck size={20} color="#000" />
+               <h2 style={{ fontSize: '1.1rem', margin: 0, border: 'none' }}>TAHAP 3: PENGANTARAN KE PELANGGAN</h2>
+            </div>
+
+            {deliveryTasks.length === 0 ? (
+              <div className="card text-center py-10" style={{ border: '2px dashed #ccc' }}>
+                <p style={{ fontSize: '0.8rem', fontWeight: 700, color: '#999' }}>BELUM ADA UNIT SIAP ANTAR</p>
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))', gap: '20px' }}>
+                {deliveryTasks.map(job => (
+                  <div key={job.id} className="card" style={{ border: '3px solid #000', background: '#fff' }}>
+                    <div className="flex justify-between items-center mb-4">
+                      <span style={{ fontWeight: 900 }}>{job.ticketId}</span>
+                      <span className="badge" style={{ background: 'var(--brand-primary)', color: '#000' }}>SIAP ANTAR</span>
+                    </div>
+                    
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '20px' }}>
+                       <div>
+                          <div style={{ fontSize: '0.65rem', fontWeight: 900, color: '#888' }}>ALAMAT TUJUAN</div>
+                          <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>{job.pickupAddress}</div>
+                       </div>
+                       <div>
+                          <div style={{ fontSize: '0.65rem', fontWeight: 900, color: '#888' }}>CUSTOMER</div>
+                          <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>{job.customer?.name.toUpperCase()} ({job.customer?.phone})</div>
+                       </div>
+                    </div>
+
+                    <button 
+                      className="btn btn-primary btn-full"
+                      style={{ padding: '12px', fontWeight: 900 }}
+                      onClick={() => handleUpdateStatus(job.id, job.status)}
+                    >
+                      {job.status === 'COMPLETED' ? 'MULAI ANTAR SEKARANG' : 'KONFIRMASI DITERIMA PELANGGAN'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
         </div>
       )}
     </div>

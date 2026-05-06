@@ -1,19 +1,30 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Wrench, MapPin, Car, Calendar, Store, Truck, Navigation } from 'lucide-react';
+import { Wrench, MapPin, Car, Calendar, Store, Truck, Navigation, AlertCircle, Check } from 'lucide-react';
 import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 
 // Fix Leaflet marker icon
-// @ts-ignore
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
+const customIcon = L.icon({
   iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
   iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41]
 });
+
+const LocationPicker = ({ onLocationSelect, position }: any) => {
+  useMapEvents({
+    click(e) {
+      onLocationSelect(e.latlng);
+    },
+  });
+  return position ? <Marker position={position} icon={customIcon} /> : null;
+};
 
 interface Vehicle {
   id: string;
@@ -29,15 +40,6 @@ interface ServiceItem {
   description: string;
   imageUrl?: string;
 }
-
-const LocationPicker = ({ onLocationSelect, position }: any) => {
-  useMapEvents({
-    click(e) {
-      onLocationSelect(e.latlng);
-    },
-  });
-  return position ? <Marker position={position} /> : null;
-};
 
 const Booking = () => {
   const { mitraId } = useParams();
@@ -127,69 +129,82 @@ const Booking = () => {
   return (
     <div className="animate-fade-in">
       <div className="mb-4">
-        <h2>Booking Servis</h2>
-        <p>Pilih layanan terbaik untuk kendaraan Anda.</p>
+        <h1 style={{ borderBottom: '3px solid #000', margin: 0, paddingBottom: '10px' }}>BOOKING SERVIS</h1>
+        <p style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', marginTop: '8px' }}>
+          Lengkapi data untuk reservasi teknisi Ottocare
+        </p>
       </div>
 
-      <div className="glass-panel" style={{ borderTop: '4px solid var(--brand-primary)' }}>
-        {error && <div className="mb-3 p-2 text-danger text-sm text-center" style={{ background: 'rgba(239, 68, 68, 0.1)', borderRadius: '8px' }}>{error}</div>}
+      <div className="card" style={{ border: '2px solid #000', padding: '32px' }}>
+        {error && (
+          <div className="mb-6 p-4 text-xs font-bold" style={{ background: '#ffebee', color: 'var(--danger)', border: '1px solid var(--danger)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <AlertCircle size={16} /> ERROR: {error}
+          </div>
+        )}
         
-        <form onSubmit={handleBooking} className="flex flex-col gap-4">
+        <form onSubmit={handleBooking} className="flex flex-col gap-8">
           
-          <div className="p-3 mb-2 rounded" style={{ background: 'var(--brand-glow)', border: '1px solid var(--brand-primary)' }}>
-            <div className="flex items-center gap-2">
-              <Store size={18} color="var(--brand-primary)" />
-              <span style={{ fontWeight: 600, color: 'var(--brand-primary)' }}>Bengkel: {mitraName || 'Memuat...'}</span>
-            </div>
+          <div style={{ background: '#000', color: '#fff', padding: '12px 20px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <Store size={18} />
+            <span style={{ fontWeight: 900, textTransform: 'uppercase', fontSize: '0.9rem' }}>BENGKEL: {mitraName || 'MEMUAT...'}</span>
           </div>
 
           {/* Tipe Servis */}
-          <div className="flex gap-4 mb-2">
-             <div 
-               className={`flex-1 p-4 rounded-lg border-2 cursor-pointer text-center transition-all ${serviceType === 'PICKUP_DELIVERY' ? 'border-brand bg-brand-glow' : 'border-glass'}`}
-               onClick={() => setServiceType('PICKUP_DELIVERY')}
-             >
-                <Truck size={24} className="mx-auto mb-2" color={serviceType === 'PICKUP_DELIVERY' ? 'var(--brand-primary)' : 'var(--text-muted)'} />
-                <div style={{ fontWeight: 700 }}>Antar Jemput</div>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Mekanik jemput motor Anda</div>
-             </div>
-             <div 
-               className={`flex-1 p-4 rounded-lg border-2 cursor-pointer text-center transition-all ${serviceType === 'ON_SITE' ? 'border-brand bg-brand-glow' : 'border-glass'}`}
-               onClick={() => setServiceType('ON_SITE')}
-             >
-                <Navigation size={24} className="mx-auto mb-2" color={serviceType === 'ON_SITE' ? 'var(--brand-primary)' : 'var(--text-muted)'} />
-                <div style={{ fontWeight: 700 }}>Servis Panggilan</div>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Mekanik datang ke lokasi Anda</div>
-             </div>
+          <div>
+            <label className="input-group label" style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', marginBottom: '8px', display: 'block' }}>TIPE LAYANAN</label>
+            <div style={{ display: 'flex', border: '2px solid #000', padding: '2px', background: '#000' }}>
+              <button 
+                type="button"
+                onClick={() => setServiceType('PICKUP_DELIVERY')}
+                style={{ 
+                  flex: 1, padding: '12px', border: 'none', cursor: 'pointer', fontWeight: 900, fontSize: '0.75rem', textTransform: 'uppercase',
+                  background: serviceType === 'PICKUP_DELIVERY' ? 'var(--brand-primary)' : '#fff',
+                  color: '#000',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
+                }}
+              >
+                <Truck size={18} /> Antar Jemput
+              </button>
+              <button 
+                type="button"
+                onClick={() => setServiceType('ON_SITE')}
+                style={{ 
+                  flex: 1, padding: '12px', border: 'none', cursor: 'pointer', fontWeight: 900, fontSize: '0.75rem', textTransform: 'uppercase',
+                  background: serviceType === 'ON_SITE' ? 'var(--brand-primary)' : '#fff',
+                  color: '#000',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
+                }}
+              >
+                <Navigation size={18} /> Servis Panggilan
+              </button>
+            </div>
           </div>
           
           {/* Kendaraan & Layanan */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr', gap: '20px' }}>
-            <div className="flex flex-col gap-4">
-               <div>
-                  <label className="flex items-center gap-2 mb-2 label-bold">
-                    <Car size={18} /> Pilih Kendaraan
-                  </label>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '32px' }}>
+            <div className="flex flex-col gap-6">
+               <div className="input-group">
+                  <label><Car size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> UNIT KENDARAAN</label>
                   <select 
                     className="input-field" 
                     value={vehicleId} 
                     onChange={(e) => setVehicleId(e.target.value)}
                     required
+                    style={{ fontWeight: 700, height: '42px' }}
                   >
                     {vehicles.map(v => (
                       <option key={v.id} value={v.id}>{v.plateNumber} - {v.brand}</option>
                     ))}
+                    {vehicles.length === 0 && <option>Belum ada kendaraan</option>}
                   </select>
                </div>
 
-               <div>
-                  <label className="flex items-center gap-2 mb-2 label-bold">
-                    Keluhan
-                  </label>
+               <div className="input-group">
+                  <label>KELUHAN UTAMA</label>
                   <textarea 
                     className="input-field"
-                    placeholder="Contoh: Mesin brebet..."
-                    style={{ minHeight: '120px' }}
+                    placeholder="Contoh: Mesin brebet, suara kasar..."
+                    style={{ minHeight: '120px', fontWeight: 600 }}
                     value={complaint}
                     onChange={(e) => setComplaint(e.target.value)}
                     required
@@ -197,25 +212,31 @@ const Booking = () => {
                </div>
             </div>
 
-            <div>
-              <label className="flex items-center gap-2 mb-2 label-bold">
-                <Wrench size={18} /> Pilih Layanan
-              </label>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', maxHeight: '250px', overflowY: 'auto' }}>
+            <div className="input-group">
+              <label><Wrench size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> DETAIL LAYANAN</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '8px', maxHeight: '250px', overflowY: 'auto', border: '2px solid #000', padding: '12px' }}>
                 {services.map(srv => {
                   const isSelected = selectedServices.includes(srv.id);
                   return (
                     <div 
                       key={srv.id}
                       onClick={() => handleToggleService(srv.id)}
-                      className={`p-3 rounded-md border cursor-pointer transition-all ${isSelected ? 'border-brand bg-brand-glow' : 'border-glass bg-tertiary'}`}
+                      style={{ 
+                        padding: '12px', 
+                        border: '1px solid #000', 
+                        cursor: 'pointer', 
+                        background: isSelected ? '#000' : '#fff',
+                        color: isSelected ? '#fff' : '#000',
+                        transition: 'all 0.1s ease'
+                      }}
                     >
-                      <div className="flex justify-between items-start">
-                        <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>{srv.name}</div>
+                      <div className="flex justify-between items-center">
+                        <div style={{ fontWeight: 900, fontSize: '0.8rem' }}>{srv.name.toUpperCase()}</div>
+                        {isSelected && <Check size={14} />}
                       </div>
                       <div className="flex justify-between items-center mt-2">
-                        <span className="badge" style={{ fontSize: '0.65rem' }}>{srv.type}</span>
-                        <span style={{ color: 'var(--brand-primary)', fontWeight: 700, fontSize: '0.85rem' }}>Rp {srv.price.toLocaleString('id-ID')}</span>
+                        <span style={{ fontSize: '0.6rem', fontWeight: 700, background: isSelected ? '#444' : '#eee', padding: '2px 6px' }}>{srv.type}</span>
+                        <span style={{ color: isSelected ? 'var(--brand-primary)' : '#000', fontWeight: 900, fontSize: '0.85rem' }}>Rp {srv.price.toLocaleString('id-ID')}</span>
                       </div>
                     </div>
                   )
@@ -225,11 +246,12 @@ const Booking = () => {
           </div>
 
           {/* Lokasi Pin Point Maps */}
-          <div>
-            <label className="flex items-center gap-2 mb-2 label-bold">
-              <MapPin size={18} /> Pin Point Lokasi {serviceType === 'ON_SITE' ? 'Servis' : 'Penjemputan'}
+          <div className="input-group">
+            <label>
+              <MapPin size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> 
+              PIN POINT LOKASI {serviceType === 'ON_SITE' ? 'PENGERJAAN' : 'PENJEMPUTAN'}
             </label>
-            <div style={{ height: '300px', borderRadius: 'var(--radius-md)', overflow: 'hidden', border: '2px solid var(--glass-border)' }}>
+            <div style={{ height: '300px', border: '2px solid #000', overflow: 'hidden' }}>
               <MapContainer 
                 center={location ? [location.lat, location.lng] : [-6.200000, 106.816666]} 
                 zoom={13} 
@@ -242,40 +264,40 @@ const Booking = () => {
                 <LocationPicker onLocationSelect={setLocation} position={location} />
               </MapContainer>
             </div>
-            <p className="mt-1 text-muted" style={{ fontSize: '0.75rem' }}>Klik pada peta untuk memindahkan Pin Point lokasi Anda.</p>
+            <p style={{ fontSize: '0.65rem', fontWeight: 700, color: '#666', marginTop: '8px', textTransform: 'uppercase' }}>
+              * Klik pada peta untuk memindahkan Pin Point lokasi presisi
+            </p>
           </div>
 
           {/* Alamat & Jadwal */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
-            <div>
-              <label className="flex items-center gap-2 mb-2 label-bold">
-                Alamat Detail
-              </label>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '32px' }}>
+            <div className="input-group">
+              <label>ALAMAT LENGKAP DETAIL</label>
               <textarea 
                 className="input-field"
                 placeholder="Patokan, Nama Perumahan, No Rumah..."
-                style={{ minHeight: '80px' }}
+                style={{ minHeight: '80px', fontWeight: 600 }}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 required
               />
             </div>
-            <div>
-              <label className="flex items-center gap-2 mb-2 label-bold">
-                <Calendar size={18} /> Jadwal (Opsional)
-              </label>
+            <div className="input-group">
+              <label><Calendar size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> JADWAL JEMPUT / DATANG</label>
               <input 
                 type="datetime-local" 
                 className="input-field" 
                 value={pickupSchedule}
                 onChange={(e) => setPickupSchedule(e.target.value)}
+                style={{ fontWeight: 700, height: '42px' }}
+                required
               />
             </div>
           </div>
 
-          <div className="mt-4 pt-4" style={{ borderTop: '1px solid var(--glass-border)' }}>
-            <button type="submit" className="btn btn-primary btn-full" disabled={isLoading || vehicles.length === 0}>
-              {isLoading ? 'Mengirim Booking...' : 'Konfirmasi & Cari Mekanik'}
+          <div className="mt-4 pt-8" style={{ borderTop: '2px solid #eee' }}>
+            <button type="submit" className="btn btn-primary btn-full" disabled={isLoading || vehicles.length === 0} style={{ padding: '16px' }}>
+              {isLoading ? 'MEMPROSES PESANAN...' : 'KONFIRMASI & CARI MEKANIK'}
             </button>
           </div>
 

@@ -22,6 +22,10 @@ router.get('/orders', authenticate, userCtrl.getMyOrders);
 router.get('/orders/:id', authenticate, userCtrl.getOrderDetail);
 router.post('/orders/:id/approve', authenticate, userCtrl.approveOrder);
 
+// === PROFILE (Protected) ===
+router.get('/profile', authenticate, userCtrl.getProfile);
+router.patch('/profile', authenticate, userCtrl.updateProfile);
+
 // === DRIVER ONLY ===
 router.patch('/orders/:id/driver-status', authenticate, authorize('DRIVER'), userCtrl.driverUpdateStatus);
 

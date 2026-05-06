@@ -1,7 +1,7 @@
 import React from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Home, Car, PenTool, Clock, LogOut, Map } from 'lucide-react';
+import { Home, Car, PenTool, Clock, LogOut, Map, User } from 'lucide-react';
 
 const CustomerLayout = () => {
   const { user, logout } = useAuth();
@@ -18,7 +18,8 @@ const CustomerLayout = () => {
     { path: '/customer/map', icon: <Map size={18} />, label: 'PETA BENGKEL' },
     { path: '/customer/dashboard', icon: <Clock size={18} />, label: 'DASHBOARD SERVIS' },
     { path: '/customer/garasi', icon: <Car size={18} />, label: 'GARASI SAYA' },
-    { path: '/customer/riwayat', icon: <PenTool size={18} />, label: 'RIWAYAT PESANAN' },
+    { path: '/customer/riwayat', icon: <PenTool size={18} />, label: 'TRACKING SERVIS' },
+    { path: '/customer/profile', icon: <User size={18} />, label: 'PROFIL SAYA' },
   ];
 
   return (

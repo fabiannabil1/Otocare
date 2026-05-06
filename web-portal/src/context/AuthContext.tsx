@@ -46,6 +46,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(userData);
     localStorage.setItem('ottocare_token', newToken);
     localStorage.setItem('ottocare_user', JSON.stringify(userData));
+    // Set axios header for current and future requests
     axios.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
   };
 

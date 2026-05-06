@@ -162,27 +162,8 @@ export const inputDiagnosis = async (orderId: string, mitraId: string, diagnosis
       }
     },
     include: { items: { include: { item: true } } },
-  });
-};
-
-export const updateJobStatus = async (orderId: string, mitraId: string, status: 'IN_PROGRESS' | 'COMPLETED') => {
-  const order = await prisma.order.findFirst({
-    where: { id: orderId, mitraId },
-  });
-  if (!order) throw new Error('Job tidak ditemukan.');
-
-  return prisma.order.update({
-    where: { id: orderId },
-    data: { 
-      status,
-      statusHistory: {
-        create: [{ status, notes: `Status diperbarui oleh Mitra menjadi ${status}` }]
-      }
-    },
-    include: { items: { include: { item: true } } },
-  });
-};
-
+    });
+    };
 // ========== PRODUCT MANAGEMENT (Mitra can manage their own products) ==========
 
 export const getMitraProducts = async (mitraId: string) => {
@@ -208,5 +189,116 @@ export const deleteMitraProduct = async (id: string, mitraId: string) => {
   return prisma.masterItem.update({
     where: { id, mitraId },
     data: { deletedAt: new Date() }
+  });
+};
+
+export const confirmUnitReceipt = async (mitraId: string, orderId: string) => {
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, mitraId, status: 'AT_MITRA' }
+  });
+  if (!order) throw new Error('Order tidak ditemukan atau belum dilaporkan sampai oleh kurir.');
+
+  return prisma.order.update({
+    where: { id: orderId },
+    data: { 
+      status: 'RECEIVED_BY_MITRA',
+      statusHistory: {
+        create: [{ status: 'RECEIVED_BY_MITRA', notes: 'Bengkel mengonfirmasi penerimaan fisik unit motor.' }]
+      }
+    }
+  });
+};
+
+export const updateMitraJobStatus = async (mitraId: string, jobId: string, status: string) => {
+  const updatedJob = await prisma.order.update({
+    where: { id: jobId, mitraId },
+    data: { 
+      status: status as any,
+      statusHistory: {
+        create: [{ status: status as any, notes: `Update status oleh Bengkel: ${status}` }]
+      }
+    }
+  });
+
+  // Jika servis selesai (COMPLETED atau FINISHED), kurangi kapasitas berjalan
+  if (status === 'COMPLETED' || status === 'FINISHED') {
+    await prisma.mitra.update({
+      where: { id: mitraId },
+      data: { currentServiceCount: { decrement: 1 } }
+    });
+  }
+
+  return updatedJob;
+};
+
+// ========== PROFILE MANAGEMENT ==========
+
+export const getMitraProfile = async (mitraId: string) => {
+  const mitra = await prisma.mitra.findUnique({
+    where: { id: mitraId },
+    include: { user: { select: { name: true, phone: true } } }
+  });
+  if (!mitra) throw new Error('Profil bengkel tidak ditemukan.');
+  return mitra;
+};
+
+export const updateMitraProfile = async (
+  mitraId: string, 
+  data: { name?: string; address?: string; latitude?: number; longitude?: number; imageUrl?: string }
+) => {
+  return prisma.mitra.update({
+    where: { id: mitraId },
+    data
+  });
+};
+
+// ========== MECHANIC MANAGEMENT ==========
+
+export const getMechanics = async (mitraId: string) => {
+  return prisma.user.findMany({
+    where: { managedByMitraId: mitraId, role: 'DRIVER' },
+    select: { id: true, name: true, phone: true, createdAt: true }
+  });
+};
+
+export const addMechanic = async (mitraId: string, data: { name: string, phone: string, password?: string }) => {
+  const hashedPassword = await bcrypt.hash(data.password || '123456', 10);
+  return prisma.user.create({
+    data: {
+      name: data.name,
+      phone: data.phone,
+      password: hashedPassword,
+      role: 'DRIVER',
+      managedByMitraId: mitraId
+    }
+  });
+};
+
+export const deleteMechanic = async (mitraId: string, mechanicId: string) => {
+  return prisma.user.delete({
+    where: { id: mechanicId, managedByMitraId: mitraId }
+  });
+};
+
+export const assignMechanicToOrder = async (mitraId: string, orderId: string, mechanicId: string) => {
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, mitraId }
+  });
+  if (!order) throw new Error('Order tidak ditemukan.');
+
+  const mechanic = await prisma.user.findFirst({
+    where: { id: mechanicId, managedByMitraId: mitraId, role: 'DRIVER' }
+  });
+  if (!mechanic) throw new Error('Mekanik tidak valid atau bukan milik bengkel Anda.');
+
+  return prisma.order.update({
+    where: { id: orderId },
+    data: { 
+      driverId: mechanicId,
+      status: 'DRIVER_ASSIGNED',
+      statusHistory: {
+        create: [{ status: 'DRIVER_ASSIGNED', notes: `Mekanik ${mechanic.name} ditugaskan oleh bengkel.` }]
+      }
+    }
   });
 };

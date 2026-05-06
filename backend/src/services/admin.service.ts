@@ -164,17 +164,37 @@ export const createDriver = async (data: { name: string; phone: string; password
 // ========== DASHBOARD STATS ==========
 
 export const getDashboardStats = async () => {
-  const [totalOrders, pendingOrders, activeOrders, completedOrders, pendingMitra, totalMitra, totalDrivers, totalCustomers, totalRevenue] = await Promise.all([
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+
+  const [
+    totalOrders, 
+    pendingOrders, 
+    activeOrders, 
+    completedOrders, 
+    todayOrders,
+    pendingMitra, 
+    totalMitra, 
+    totalDrivers, 
+    totalCustomers, 
+    totalRevenue,
+    todayRevenue
+  ] = await Promise.all([
     prisma.order.count(),
     prisma.order.count({ where: { status: 'PENDING' } }),
     prisma.order.count({ where: { status: { in: ['DRIVER_ASSIGNED', 'AT_MITRA', 'IN_PROGRESS', 'WAITING_APPROVAL', 'DELIVERING'] } } }),
     prisma.order.count({ where: { status: 'FINISHED' } }),
-    prisma.mitra.findMany({ where: { status: 'INACTIVE' }, include: { user: true }, take: 5 }), // Tambahkan pendingMitra ke data return
+    prisma.order.count({ where: { createdAt: { gte: todayStart } } }),
+    prisma.mitra.findMany({ where: { status: 'INACTIVE' }, include: { user: true }, take: 5 }),
     prisma.mitra.count(),
     prisma.user.count({ where: { role: 'DRIVER' } }),
     prisma.user.count({ where: { role: 'CUSTOMER' } }),
     prisma.order.aggregate({
       where: { status: 'FINISHED' },
+      _sum: { totalPrice: true }
+    }),
+    prisma.order.aggregate({
+      where: { status: 'FINISHED', createdAt: { gte: todayStart } },
       _sum: { totalPrice: true }
     })
   ]);
@@ -184,10 +204,12 @@ export const getDashboardStats = async () => {
     pendingOrders, 
     activeOrders, 
     completedOrders, 
+    todayOrders,
     pendingMitra, 
     totalMitra, 
     totalDrivers, 
     totalCustomers,
-    totalRevenue: totalRevenue._sum.totalPrice || 0
+    totalRevenue: totalRevenue._sum.totalPrice || 0,
+    todayRevenue: todayRevenue._sum.totalPrice || 0
   };
 };

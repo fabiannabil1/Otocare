@@ -1,7 +1,7 @@
 import React from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { LayoutDashboard, ClipboardList, LogOut, Package } from 'lucide-react';
+import { LayoutDashboard, ClipboardList, LogOut, Package, Settings, User } from 'lucide-react';
 
 const MitraLayout = () => {
   const { user, logout } = useAuth();
@@ -16,6 +16,8 @@ const MitraLayout = () => {
   const menuItems = [
     { path: '/mitra', icon: <LayoutDashboard size={18} />, label: 'ANTREAN SERVIS' },
     { path: '/mitra/products', icon: <Package size={18} />, label: 'PRODUK & JASA' },
+    { path: '/mitra/mechanics', icon: <User size={18} />, label: 'TIM MEKANIK' },
+    { path: '/mitra/profile', icon: <Settings size={18} />, label: 'PROFIL BENGKEL' },
     { path: '/mitra/history', icon: <ClipboardList size={18} />, label: 'RIWAYAT SELESAI' },
   ];
 

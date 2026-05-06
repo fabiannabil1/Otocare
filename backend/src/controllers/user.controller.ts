@@ -146,3 +146,23 @@ export const driverUpdateStatus = async (req: Request, res: Response) => {
     res.status(400).json({ error: err.message });
   }
 };
+
+// PROFILE
+export const getProfile = async (req: Request, res: Response) => {
+  try {
+    const profile = await userService.getProfile(req.user!.id);
+    res.json({ data: profile });
+  } catch (err: any) {
+    res.status(404).json({ error: err.message });
+  }
+};
+
+export const updateProfile = async (req: Request, res: Response) => {
+  try {
+    const { name, phone, address } = req.body;
+    const profile = await userService.updateProfile(req.user!.id, { name, phone, address });
+    res.json({ message: 'Profil berhasil diperbarui.', data: profile });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};

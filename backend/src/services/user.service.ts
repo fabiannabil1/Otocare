@@ -152,6 +152,12 @@ export const createOrder = async (
     include: { items: { include: { item: true } }, vehicle: true, payment: true },
   });
 
+  // Update Kapasitas Bengkel
+  await prisma.mitra.update({
+    where: { id: data.mitraId },
+    data: { currentServiceCount: { increment: 1 } }
+  });
+
   return order;
 };
 
@@ -244,7 +250,7 @@ export const driverUpdateOrderStatus = async (orderId: string, driverId: string,
   });
   if (!order) throw new Error('Tugas tidak ditemukan atau bukan milik Anda.');
 
-  const allowedStatus = ['IN_WORKSHOP', 'DELIVERING', 'FINISHED'];
+  const allowedStatus = ['ARRIVED_AT_PICKUP', 'AT_MITRA', 'DELIVERING', 'FINISHED'];
   if (!allowedStatus.includes(status)) throw new Error('Status tidak valid untuk Driver.');
 
   return prisma.order.update({
@@ -255,5 +261,24 @@ export const driverUpdateOrderStatus = async (orderId: string, driverId: string,
         create: [{ status: status as any, notes: `Update status oleh Driver: ${status}` }]
       }
     },
+  });
+};
+
+// ========== PROFILE MANAGEMENT ==========
+
+export const getProfile = async (userId: string) => {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, name: true, phone: true, address: true, role: true, createdAt: true }
+  });
+  if (!user) throw new Error('User tidak ditemukan.');
+  return user;
+};
+
+export const updateProfile = async (userId: string, data: { name?: string, phone?: string, address?: string }) => {
+  return prisma.user.update({
+    where: { id: userId },
+    data,
+    select: { id: true, name: true, phone: true, address: true, role: true }
   });
 };

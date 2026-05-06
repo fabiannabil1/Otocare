@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Plus, Package, Trash2, Image as ImageIcon, X } from 'lucide-react';
+import { Plus, Package, Trash2, Image as ImageIcon, X, Info, CheckCircle, Store } from 'lucide-react';
 
 interface Product {
   id: string;
@@ -9,10 +9,12 @@ interface Product {
   price: number;
   description: string;
   imageUrl?: string;
+  mitraId?: string | null;
 }
 
 const MitraProducts = () => {
   const [products, setProducts] = useState<Product[]>([]);
+  const [mitraId, setMitraId] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   
@@ -24,9 +26,16 @@ const MitraProducts = () => {
   const [image, setImage] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const fetchProducts = async () => {
+  const fetchData = async () => {
     try {
-      const res = await axios.get('/mitra/products');
+      // 1. Dapatkan profil mitra dulu untuk tahu ID-nya
+      const profileRes = await axios.get('/mitra/profile');
+      const currentMitraId = profileRes.data.data.id;
+      setMitraId(currentMitraId);
+
+      // 2. Dapatkan katalog gabungan (Global + Milik Bengkel)
+      // Gunakan endpoint user/services agar sama dengan yang dilihat customer
+      const res = await axios.get(`/user/services`, { params: { mitraId: currentMitraId } });
       setProducts(res.data.data);
     } catch (err) {
       console.error(err);
@@ -36,7 +45,7 @@ const MitraProducts = () => {
   };
 
   useEffect(() => {
-    fetchProducts();
+    fetchData();
   }, []);
 
   const handleAddProduct = async (e: React.FormEvent) => {
@@ -56,7 +65,7 @@ const MitraProducts = () => {
       });
       setIsModalOpen(false);
       resetForm();
-      fetchProducts();
+      fetchData();
       alert('Produk berhasil ditambahkan!');
     } catch (err: any) {
       alert(err.response?.data?.error || 'Gagal menambahkan produk');
@@ -74,144 +83,197 @@ const MitraProducts = () => {
   };
 
   const handleDeleteProduct = async (id: string) => {
-    if (!window.confirm('Hapus produk ini?')) return;
+    if (!window.confirm('Hapus produk ini? Anda hanya bisa menghapus produk milik bengkel Anda sendiri.')) return;
     try {
       await axios.delete(`/mitra/products/${id}`);
-      fetchProducts();
+      fetchData();
     } catch (err: any) {
       alert(err.response?.data?.error || 'Gagal menghapus produk');
     }
   };
 
+  const myProducts = products.filter(p => p.mitraId === mitraId);
+  const globalProducts = products.filter(p => p.mitraId === null);
+
   return (
     <div className="animate-fade-in">
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h2>Manajemen Produk & Layanan</h2>
-          <p>Kelola daftar sparepart dan jasa khusus di bengkel Anda.</p>
+          <h1 style={{ borderBottom: '3px solid #000', margin: 0, paddingBottom: '10px' }}>MANAJEMEN KATALOG</h1>
+          <p style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', marginTop: '8px' }}>
+            Kelola sparepart dan layanan khusus bengkel Anda
+          </p>
         </div>
         <button className="btn btn-primary" onClick={() => setIsModalOpen(true)}>
-          <Plus size={20} className="mr-2" /> Tambah Produk
+          <Plus size={20} className="mr-2" /> TAMBAH PRODUK
         </button>
       </div>
 
-      {isLoading ? (
-        <p>Memuat produk...</p>
-      ) : products.length === 0 ? (
-        <div className="glass-panel text-center py-5">
-          <Package size={48} color="var(--text-muted)" className="mx-auto mb-3" />
-          <h3 className="mb-2">Belum Ada Produk</h3>
-          <p>Tambahkan produk pertama Anda untuk mulai berjualan di platform.</p>
-        </div>
-      ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '20px' }}>
-          {products.map(product => (
-            <div key={product.id} className="glass-panel hover-scale" style={{ padding: '0', overflow: 'hidden', position: 'relative' }}>
-              <div style={{ height: '160px', background: 'var(--bg-tertiary)', position: 'relative' }}>
-                {product.imageUrl ? (
-                  <img 
-                    src={axios.defaults.baseURL?.replace('/api/v1', '') + product.imageUrl} 
-                    alt={product.name} 
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
-                  />
-                ) : (
-                  <div className="flex items-center justify-center h-full text-muted">
-                    <ImageIcon size={48} opacity={0.2} />
-                  </div>
-                )}
-                <div style={{ position: 'absolute', top: '10px', right: '10px', display: 'flex', gap: '4px' }}>
-                  <span className={`badge badge-${product.type === 'SERVICE' ? 'progress' : 'success'}`}>
-                    {product.type === 'SERVICE' ? 'Jasa' : 'Part'}
-                  </span>
-                  <button 
-                    onClick={() => handleDeleteProduct(product.id)}
-                    className="badge" 
-                    style={{ background: 'rgba(239, 68, 68, 0.8)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '28px', height: '28px', borderRadius: '50%', color: 'white' }}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-              <div style={{ padding: '16px' }}>
-                <h4 className="mb-1">{product.name}</h4>
-                <div style={{ color: 'var(--brand-primary)', fontWeight: 700, fontSize: '1.1rem', marginBottom: '8px' }}>
-                  Rp {product.price.toLocaleString('id-ID')}
-                </div>
-                <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', minHeight: '40px' }}>
-                  {product.description || 'Tidak ada deskripsi.'}
-                </p>
-              </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '40px' }}>
+        
+        {/* Milik Bengkel Section */}
+        <section>
+          <div className="flex items-center gap-2 mb-4">
+             <Store size={20} color="var(--brand-primary)" />
+             <h2 style={{ fontSize: '1.1rem', margin: 0, border: 'none' }}>PRODUK KHUSUS BENGKEL ANDA</h2>
+          </div>
+          
+          {isLoading ? (
+            <p style={{ fontWeight: 800 }}>MEMUAT DATA...</p>
+          ) : myProducts.length === 0 ? (
+            <div className="card text-center py-10" style={{ border: '2px dashed #ccc' }}>
+              <Package size={32} color="#ccc" className="mx-auto mb-2" />
+              <p style={{ fontSize: '0.8rem', fontWeight: 700, color: '#999' }}>BELUM ADA PRODUK KHUSUS</p>
             </div>
-          ))}
-        </div>
-      )}
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '20px' }}>
+              {myProducts.map(product => (
+                <div key={product.id} className="card" style={{ padding: '0', overflow: 'hidden', border: '2px solid #000' }}>
+                  <div style={{ height: '160px', background: '#eee', position: 'relative' }}>
+                    <img 
+                      src={product.imageUrl 
+                        ? (axios.defaults.baseURL?.replace('/api/v1', '') + product.imageUrl) 
+                        : (product.type === 'SERVICE' 
+                            ? 'https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&q=80&w=500' 
+                            : 'https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?auto=format&fit=crop&q=80&w=500')
+                      } 
+                      alt={product.name} 
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
+                    />
+                    <div style={{ position: 'absolute', top: '10px', right: '10px', display: 'flex', gap: '6px' }}>
+                      <span className="badge badge-success" style={{ background: '#000', color: '#fff' }}>BENGKEL</span>
+                      <button 
+                        onClick={() => handleDeleteProduct(product.id)}
+                        className="badge" 
+                        style={{ background: '#ff5e00', color: '#fff', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '24px', height: '24px' }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                  <div style={{ padding: '16px' }}>
+                    <div style={{ fontSize: '0.65rem', fontWeight: 900, color: '#888', textTransform: 'uppercase' }}>{product.type}</div>
+                    <h4 style={{ fontSize: '0.95rem', margin: '4px 0 8px 0', height: '2.4rem', overflow: 'hidden' }}>{product.name.toUpperCase()}</h4>
+                    <div style={{ fontWeight: 900, fontSize: '1.1rem', color: '#000' }}>
+                      Rp {product.price.toLocaleString('id-ID')}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Global Products Section */}
+        <section>
+          <div className="flex items-center gap-2 mb-4">
+             <Info size={20} />
+             <h2 style={{ fontSize: '1.1rem', margin: 0, border: 'none' }}>PRODUK GLOBAL (DITETAPKAN PUSAT)</h2>
+          </div>
+          <p style={{ fontSize: '0.75rem', color: '#666', marginBottom: '16px' }}>Produk di bawah ini otomatis tersedia di katalog Anda dengan harga standar platform.</p>
+          
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '20px' }}>
+            {globalProducts.map(product => (
+              <div key={product.id} className="card" style={{ padding: '0', overflow: 'hidden', border: '2px solid #ccc', background: '#f9f9f9' }}>
+                <div style={{ height: '120px', background: '#eee', position: 'relative' }}>
+                  <img 
+                    src={product.imageUrl 
+                      ? (axios.defaults.baseURL?.replace('/api/v1', '') + product.imageUrl) 
+                      : (product.type === 'SERVICE' 
+                          ? 'https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&q=80&w=500' 
+                          : 'https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?auto=format&fit=crop&q=80&w=500')
+                    } 
+                    alt={product.name} 
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.6 }} 
+                  />
+                </div>
+                <div style={{ padding: '16px' }}>
+                  <div className="flex justify-between items-start">
+                    <span className="badge" style={{ background: '#eee', color: '#666', marginBottom: '8px' }}>GLOBAL</span>
+                    <CheckCircle size={16} color="var(--success)" />
+                  </div>
+                  <h4 style={{ fontSize: '0.9rem', margin: '4px 0 8px 0', color: '#666' }}>{product.name.toUpperCase()}</h4>
+                  <div style={{ fontWeight: 800, fontSize: '1rem', color: '#888' }}>
+                    Rp {product.price.toLocaleString('id-ID')}
+                  </div>
+                  <div style={{ fontSize: '0.65rem', fontStyle: 'italic', marginTop: '12px', color: '#999' }}>
+                    * Harga tetap dari sistem pusat
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
 
       {/* Modal Tambah Produk */}
       {isModalOpen && (
         <div style={{ 
           position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, 
-          background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+          background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center',
           zIndex: 1000, padding: '20px'
         }}>
-          <div className="glass-panel animate-scale-in" style={{ maxWidth: '500px', width: '100%', position: 'relative' }}>
+          <div className="card animate-scale-in" style={{ maxWidth: '600px', width: '100%', position: 'relative', border: '3px solid #000' }}>
             <button 
-              style={{ position: 'absolute', top: '16px', right: '16px', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
+              style={{ position: 'absolute', top: '16px', right: '16px', background: 'none', border: 'none', cursor: 'pointer', color: '#000' }}
               onClick={() => setIsModalOpen(false)}
             >
-              <X size={24} />
+              <X size={28} />
             </button>
             
-            <h3 className="mb-4">Tambah Produk Baru</h3>
+            <h2 style={{ fontSize: '1.5rem', borderBottom: '3px solid #000', paddingBottom: '10px', marginBottom: '24px' }}>TAMBAH PRODUK BENGKEL</h2>
             
-            <form onSubmit={handleAddProduct}>
+            <form onSubmit={handleAddProduct} className="flex flex-col gap-6">
               <div className="input-group">
-                <label>Nama Produk / Jasa</label>
+                <label>NAMA PRODUK / JASA</label>
                 <input 
-                  type="text" className="input-field" placeholder="Contoh: Oli Motul 10W-40" 
+                  type="text" className="input-field" placeholder="Contoh: Ban Dalam FDR 80/90" 
                   value={name} onChange={(e) => setName(e.target.value)} required
+                  style={{ fontWeight: 700 }}
                 />
               </div>
 
-              <div className="flex gap-4">
-                <div className="input-group" style={{ flex: 1 }}>
-                  <label>Tipe</label>
-                  <select className="input-field" value={type} onChange={(e) => setType(e.target.value)}>
-                    <option value="PART">Sparepart / Produk</option>
-                    <option value="SERVICE">Jasa Servis Khusus</option>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+                <div className="input-group">
+                  <label>TIPE</label>
+                  <select className="input-field" value={type} onChange={(e) => setType(e.target.value)} style={{ fontWeight: 700 }}>
+                    <option value="PART">SPAREPART / PRODUK</option>
+                    <option value="SERVICE">JASA SERVIS KHUSUS</option>
                   </select>
                 </div>
-                <div className="input-group" style={{ flex: 1 }}>
-                  <label>Harga (Rp)</label>
+                <div className="input-group">
+                  <label>HARGA (Rp)</label>
                   <input 
                     type="number" className="input-field" placeholder="50000" 
                     value={price} onChange={(e) => setPrice(e.target.value)} required
+                    style={{ fontWeight: 700 }}
                   />
                 </div>
               </div>
 
               <div className="input-group">
-                <label>Deskripsi (Optional)</label>
+                <label>DESKRIPSI SINGKAT</label>
                 <textarea 
                   className="input-field" placeholder="Rincian keunggulan produk..." 
-                  style={{ minHeight: '80px' }}
+                  style={{ minHeight: '80px', fontWeight: 600 }}
                   value={description} onChange={(e) => setDescription(e.target.value)}
                 />
               </div>
 
               <div className="input-group">
-                <label>Foto Produk</label>
+                <label>FOTO PRODUK</label>
                 <input 
                   type="file" className="input-field" accept="image/*"
                   onChange={(e) => setImage(e.target.files?.[0] || null)}
                 />
               </div>
 
-              <div className="flex gap-3 mt-4">
-                <button type="submit" className="btn btn-primary flex-1" disabled={isSubmitting}>
-                  {isSubmitting ? 'Menyimpan...' : 'Simpan Produk'}
+              <div className="flex gap-4 mt-4">
+                <button type="submit" className="btn btn-primary flex-1" disabled={isSubmitting} style={{ padding: '16px' }}>
+                  {isSubmitting ? 'MENYIMPAN...' : 'SIMPAN PRODUK'}
                 </button>
-                <button type="button" className="btn btn-secondary" onClick={() => setIsModalOpen(false)}>
-                  Batal
+                <button type="button" className="btn btn-secondary" onClick={() => setIsModalOpen(false)} style={{ padding: '16px' }}>
+                  BATAL
                 </button>
               </div>
             </form>

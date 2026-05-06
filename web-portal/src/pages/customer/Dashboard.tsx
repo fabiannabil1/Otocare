@@ -2,12 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../../context/AuthContext';
-import { Package, Clock, CheckCircle, ArrowRight } from 'lucide-react';
+import { Package, Clock, CheckCircle, ArrowRight, Bell, MapPin, Truck } from 'lucide-react';
 
 const CustomerDashboard = () => {
   const { user } = useAuth();
   const [stats, setStats] = useState({ active: 0, completed: 0 });
   const [recentOrder, setRecentOrder] = useState<any>(null);
+  const [arrivedDriverJobs, setArrivedDriverJobs] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -20,6 +21,11 @@ const CustomerDashboard = () => {
         const completed = orders.filter((o: any) => o.status === 'FINISHED').length;
         
         setStats({ active, completed });
+        
+        // Filter jobs where driver has arrived at pickup
+        const arrived = orders.filter((o: any) => o.status === 'ARRIVED_AT_PICKUP');
+        setArrivedDriverJobs(arrived);
+
         if (orders.length > 0) {
           setRecentOrder(orders[0]); // Order terbaru
         }
@@ -31,10 +37,49 @@ const CustomerDashboard = () => {
     };
     
     fetchOrders();
+    // Poll every 30 seconds
+    const interval = setInterval(fetchOrders, 30000);
+    return () => clearInterval(interval);
   }, []);
 
   return (
-    <div>
+    <div className="animate-fade-in">
+      {/* DRIVER ARRIVAL NOTIFICATION */}
+      {arrivedDriverJobs.length > 0 && (
+        <div style={{ marginBottom: '32px' }}>
+          {arrivedDriverJobs.map(job => (
+            <div key={job.id} style={{ 
+              background: '#000', 
+              color: '#fff', 
+              padding: '20px 24px', 
+              border: '2px solid var(--brand-primary)',
+              boxShadow: '8px 8px 0px rgba(255, 94, 0, 0.2)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '20px',
+              position: 'relative',
+              overflow: 'hidden'
+            }}>
+              <div style={{ background: 'var(--brand-primary)', padding: '12px', color: '#000' }}>
+                 <Bell size={24} className="animate-bounce" />
+              </div>
+              <div style={{ flex: 1 }}>
+                 <div style={{ fontSize: '0.65rem', fontWeight: 900, textTransform: 'uppercase', color: 'var(--brand-primary)' }}>Pemberitahuan Penjemputan</div>
+                 <div style={{ fontSize: '1.1rem', fontWeight: 900 }}>MEKANIK SUDAH TIBA DI LOKASI ANDA</div>
+                 <div style={{ fontSize: '0.8rem', fontWeight: 700, opacity: 0.8, marginTop: '4px' }}>
+                   ID Order: {job.ticketId} • Mekanik: {job.driver?.name}
+                 </div>
+              </div>
+              <div className="flex items-center gap-3">
+                 <Link to="/customer/riwayat" className="btn btn-primary" style={{ padding: '8px 20px', fontSize: '0.7rem' }}>
+                    LIHAT DETAIL
+                 </Link>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="mb-8">
         <h1 style={{ fontSize: '1.75rem', borderBottom: '3px solid #000', paddingBottom: '10px' }}>
           STATUS OPERASIONAL: {user?.name.toUpperCase()}

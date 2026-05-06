@@ -9,12 +9,25 @@ interface Mitra {
   address: string;
   phone: string;
   imageUrl?: string;
+  rating?: number;
 }
 
 const ExploreMitra = () => {
   const [mitras, setMitras] = useState<Mitra[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const navigate = useNavigate();
+
+  // Helper to get image URL
+  const getImageUrl = (url?: string, type: 'WORKSHOP' | 'SERVICE' | 'PART' = 'WORKSHOP') => {
+    if (!url) {
+      if (type === 'SERVICE') return 'https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&q=80&w=500';
+      if (type === 'PART') return 'https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?auto=format&fit=crop&q=80&w=500';
+      return 'https://images.unsplash.com/photo-1581092160562-40aa08e78837?auto=format&fit=crop&q=80&w=500';
+    }
+    if (url.startsWith('http')) return url;
+    const base = axios.defaults.baseURL?.replace('/api/v1', '') || 'http://localhost:3000';
+    return `${base}${url.startsWith('/') ? '' : '/'}${url}`;
+  };
 
   useEffect(() => {
     const fetchMitra = async () => {
@@ -63,45 +76,49 @@ const ExploreMitra = () => {
               style={{ 
                 display: 'flex', 
                 flexDirection: 'column', 
-                padding: '24px',
+                padding: '0',
                 background: '#fff',
                 border: '2px solid #000',
-                borderTop: '8px solid #000',
                 height: '100%',
                 cursor: 'pointer',
-                transition: 'transform 0.1s ease'
+                transition: 'transform 0.1s ease',
+                overflow: 'hidden'
               }}
-              onClick={() => navigate(`/customer/booking/${mitra.id}`)}
+              onClick={() => navigate(`/customer/shop/${mitra.id}`)}
               onMouseOver={(e) => e.currentTarget.style.transform = 'translate(-2px, -2px)'}
               onMouseOut={(e) => e.currentTarget.style.transform = 'none'}
             >
-              <div className="flex items-start justify-between mb-6">
-                <div style={{ background: '#000', padding: '8px', color: '#fff' }}>
-                  <Store size={24} />
+              {/* Shop Image */}
+              <div style={{ height: '160px', width: '100%', background: '#eee', borderBottom: '2px solid #000', position: 'relative', overflow: 'hidden' }}>
+                <img 
+                  src={getImageUrl(mitra.imageUrl, 'WORKSHOP')} 
+                  alt={mitra.name}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+                <div style={{ position: 'absolute', top: '12px', left: '12px', background: '#000', color: '#fff', padding: '4px 8px', fontSize: '0.6rem', fontWeight: 900 }}>
+                  MITRA TERVERIFIKASI
                 </div>
-                <div className="badge badge-success" style={{ fontSize: '0.6rem' }}>VERIFIED</div>
               </div>
 
-              <div style={{ flex: 1 }}>
-                <h3 style={{ fontSize: '1.1rem', fontWeight: 900, marginBottom: '8px', textTransform: 'uppercase' }}>{mitra.name}</h3>
+              <div style={{ flex: 1, padding: '20px' }}>
+                <div className="flex justify-between items-start mb-2">
+                  <h3 style={{ fontSize: '1rem', fontWeight: 900, textTransform: 'uppercase', margin: 0 }}>{mitra.name}</h3>
+                  <div className="flex items-center gap-1" style={{ fontSize: '0.8rem', fontWeight: 900 }}>
+                    <Star size={14} fill="#ff5e00" color="#ff5e00" /> {mitra.rating || '5.0'}
+                  </div>
+                </div>
+                
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '20px' }}>
-                  <div className="flex items-start gap-2" style={{ fontSize: '0.75rem', fontWeight: 600 }}>
-                    <MapPin size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
-                    <span style={{ color: '#444' }}>{mitra.address}</span>
-                  </div>
-                  <div className="flex items-center gap-2" style={{ fontSize: '0.75rem', fontWeight: 600 }}>
-                    <Phone size={14} />
-                    <span style={{ color: '#444' }}>{mitra.phone}</span>
+                  <div className="flex items-start gap-2" style={{ fontSize: '0.7rem', fontWeight: 600 }}>
+                    <MapPin size={12} style={{ flexShrink: 0, marginTop: '2px' }} color="var(--brand-primary)" />
+                    <span style={{ color: '#666' }}>{mitra.address}</span>
                   </div>
                 </div>
               </div>
 
-              <div className="flex justify-between items-center pt-4" style={{ borderTop: '1px solid #ddd' }}>
-                <div className="flex items-center gap-1" style={{ fontSize: '0.8rem', fontWeight: 900 }}>
-                  <Star size={14} fill="#000" /> 5.0
-                </div>
-                <button className="btn btn-primary" style={{ padding: '8px 16px', fontSize: '0.75rem' }}>
-                  BOOKING <ChevronRight size={14} />
+              <div className="px-5 pb-5">
+                <button className="btn btn-primary btn-full" style={{ padding: '10px', fontSize: '0.75rem' }}>
+                  LIHAT KATALOG <ChevronRight size={14} />
                 </button>
               </div>
             </div>

@@ -97,15 +97,20 @@ export const inputDiagnosis = async (req: Request, res: Response) => {
   }
 };
 
+export const confirmReceipt = async (req: Request, res: Response) => {
+  try {
+    const order = await mitraService.confirmUnitReceipt(req.user!.mitraId!, req.params.id);
+    res.json({ message: 'Unit motor berhasil dikonfirmasi telah diterima bengkel.', data: order });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
 // PATCH /api/v1/mitra/jobs/:id/status
 export const updateJobStatus = async (req: Request, res: Response) => {
   try {
     const { status } = req.body;
-    if (!['IN_PROGRESS', 'COMPLETED'].includes(status)) {
-      res.status(400).json({ error: 'Status hanya boleh IN_PROGRESS atau COMPLETED.' });
-      return;
-    }
-    const order = await mitraService.updateJobStatus(req.params.id as string, req.user!.mitraId!, status);
+    const order = await mitraService.updateMitraJobStatus(req.user!.mitraId!, req.params.id as string, status);
     res.json({ message: `Status job diubah ke ${status}.`, data: order });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
@@ -146,11 +151,86 @@ export const addProduct = async (req: Request, res: Response) => {
   }
 };
 
-export const deleteProduct = async (req: Request, res: Response) => {
+export const deleteProduct = async (id: string, mitraId: string) => {
   try {
-    await mitraService.deleteMitraProduct(req.params.id, req.user!.mitraId!);
+    await mitraService.deleteMitraProduct(id, mitraId);
     res.json({ message: 'Produk berhasil dihapus.' });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
   }
 };
+
+// PROFILE
+export const getProfile = async (req: Request, res: Response) => {
+  try {
+    const profile = await mitraService.getMitraProfile(req.user!.mitraId!);
+    res.json({ data: profile });
+  } catch (err: any) {
+    res.status(404).json({ error: err.message });
+  }
+};
+
+export const updateProfile = async (req: Request, res: Response) => {
+  try {
+    const { name, address, latitude, longitude, maxCapacity, currentServiceCount } = req.body;
+    const imageUrl = req.file ? `/uploads/${req.file.filename}` : undefined;
+
+    const data = await mitraService.updateMitraProfile(req.user!.mitraId!, {
+      name,
+      address,
+      latitude: latitude ? parseFloat(latitude) : undefined,
+      longitude: longitude ? parseFloat(longitude) : undefined,
+      maxCapacity: maxCapacity ? parseInt(maxCapacity) : undefined,
+      currentServiceCount: currentServiceCount ? parseInt(currentServiceCount) : undefined,
+      imageUrl,
+    });
+
+    res.json({ message: 'Profil berhasil diperbarui.', data });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// MECHANIC MANAGEMENT
+export const getMechanics = async (req: Request, res: Response) => {
+  try {
+    const mechanics = await mitraService.getMechanics(req.user!.mitraId!);
+    res.json({ data: mechanics });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+export const addMechanic = async (req: Request, res: Response) => {
+  try {
+    const { name, phone, password } = req.body;
+    if (!name || !phone) {
+      res.status(400).json({ error: 'Nama dan nomor HP mekanik wajib diisi.' });
+      return;
+    }
+    const mechanic = await mitraService.addMechanic(req.user!.mitraId!, { name, phone, password });
+    res.status(201).json({ message: 'Mekanik berhasil ditambahkan.', data: mechanic });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+export const deleteMechanic = async (req: Request, res: Response) => {
+  try {
+    await mitraService.deleteMechanic(req.user!.mitraId!, req.params.id);
+    res.json({ message: 'Mekanik berhasil dihapus.' });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+export const assignMechanic = async (req: Request, res: Response) => {
+  try {
+    const { mechanicId } = req.body;
+    const order = await mitraService.assignMechanicToOrder(req.user!.mitraId!, req.params.id, mechanicId);
+    res.json({ message: 'Mekanik berhasil ditugaskan.', data: order });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+

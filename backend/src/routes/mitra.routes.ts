@@ -22,4 +22,15 @@ router.get('/products', authenticate, authorize('MITRA'), mitraCtrl.getProducts)
 router.post('/products', authenticate, authorize('MITRA'), upload.single('image'), mitraCtrl.addProduct);
 router.delete('/products/:id', authenticate, authorize('MITRA'), mitraCtrl.deleteProduct);
 
+// === PROFILE (Protected) ===
+router.get('/profile', authenticate, authorize('MITRA'), mitraCtrl.getProfile);
+router.patch('/profile', authenticate, authorize('MITRA'), upload.single('image'), mitraCtrl.updateProfile);
+
+// === MECHANICS (Protected) ===
+router.get('/mechanics', authenticate, authorize('MITRA'), mitraCtrl.getMechanics);
+router.post('/mechanics', authenticate, authorize('MITRA'), mitraCtrl.addMechanic);
+router.delete('/mechanics/:id', authenticate, authorize('MITRA'), mitraCtrl.deleteMechanic);
+router.post('/jobs/:id/assign', authenticate, authorize('MITRA'), mitraCtrl.assignMechanic);
+router.post('/jobs/:id/confirm-receipt', authenticate, authorize('MITRA'), mitraCtrl.confirmReceipt);
+
 export default router;

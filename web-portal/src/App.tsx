@@ -12,10 +12,14 @@ import Garasi from './pages/customer/Garasi';
 import Booking from './pages/customer/Booking';
 import CustomerHistory from './pages/customer/History';
 import MapExplore from './pages/customer/MapExplore';
+import ShopDetail from './pages/customer/ShopDetail';
+import CustomerProfile from './pages/customer/Profile';
 
 // Mitra Pages
 import MitraLayout from './components/MitraLayout';
 import MitraDashboard from './pages/mitra/Dashboard';
+import MitraProfile from './pages/mitra/Profile';
+import MitraMechanics from './pages/mitra/Mechanics';
 import JobDetail from './pages/mitra/JobDetail';
 import MitraProducts from './pages/mitra/Products';
 
@@ -49,11 +53,15 @@ function App() {
             <Route path="dashboard" element={<CustomerDashboard />} />
             <Route path="garasi" element={<Garasi />} />
             <Route path="booking/:mitraId" element={<Booking />} />
+            <Route path="shop/:mitraId" element={<ShopDetail />} />
             <Route path="riwayat" element={<CustomerHistory />} />
+            <Route path="profile" element={<CustomerProfile />} />
           </Route>
 
           <Route path="/mitra" element={<MitraLayout />}>
             <Route index element={<MitraDashboard />} />
+            <Route path="profile" element={<MitraProfile />} />
+            <Route path="mechanics" element={<MitraMechanics />} />
             <Route path="products" element={<MitraProducts />} />
             <Route path="job/:id" element={<JobDetail />} />
             <Route path="history" element={<DashboardPlaceholder role="Riwayat Mitra" />} />

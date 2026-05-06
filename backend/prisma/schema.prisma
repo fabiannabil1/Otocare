@@ -21,7 +21,11 @@ model User {
   vehicles     CustomerVehicle[]
   orders       Order[]  @relation("CustomerOrders")
   driverOrders Order[]  @relation("DriverOrders")
-  mitraProfile Mitra?   // Jika role MITRA
+  mitraProfile Mitra?   @relation("MitraUser") // Jika user ini adalah PEMILIK mitra
+  
+  // Untuk Role DRIVER/Mechanic
+  managedByMitraId String?
+  managedByMitra   Mitra? @relation("MitraMechanics", fields: [managedByMitraId], references: [id])
 }
 
 enum Role {
@@ -55,12 +59,18 @@ model Mitra {
   status       MitraStatus @default(INACTIVE)
   latitude     Float?
   longitude    Float?
+  
+  // Kapasitas Servis
+  maxCapacity         Int      @default(10)
+  currentServiceCount Int      @default(0)
+  
   createdAt    DateTime @default(now())
 
   // Relasi
-  user         User     @relation(fields: [userId], references: [id])
+  user         User     @relation("MitraUser", fields: [userId], references: [id])
   orders       Order[]
   products     MasterItem[] // Produk khusus bengkel ini
+  mechanics    User[] @relation("MitraMechanics")
 }
 
 enum MitraStatus {
@@ -95,7 +105,9 @@ enum ItemType {
 enum OrderStatus {
   PENDING
   DRIVER_ASSIGNED
+  ARRIVED_AT_PICKUP
   AT_MITRA
+  RECEIVED_BY_MITRA
   WAITING_APPROVAL
   IN_PROGRESS
   COMPLETED
