@@ -55,12 +55,12 @@ export const getActiveMitra = async (_req: Request, res: Response) => {
 // POST /api/v1/user/vehicles
 export const registerVehicle = async (req: Request, res: Response) => {
   try {
-    const { plateNumber, brand, model } = req.body;
+    const { plateNumber, brand, model, nickname } = req.body;
     if (!plateNumber || !brand) {
       res.status(400).json({ error: 'Plat nomor dan merk kendaraan wajib diisi.' });
       return;
     }
-    const vehicle = await userService.registerVehicle(req.user!.id, plateNumber, brand, model);
+    const vehicle = await userService.registerVehicle(req.user!.id, plateNumber, brand, model, nickname);
     res.status(201).json({ message: 'Kendaraan berhasil didaftarkan.', data: vehicle });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
@@ -74,6 +74,21 @@ export const getMyVehicles = async (req: Request, res: Response) => {
     res.json({ data: vehicles });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
+  }
+};
+
+// PATCH /api/v1/user/vehicles/:vehicleId/nickname
+export const renameVehicle = async (req: Request, res: Response) => {
+  try {
+    const { nickname } = req.body;
+    if (!nickname || !nickname.trim()) {
+      res.status(400).json({ error: 'Nama panggilan kendaraan wajib diisi.' });
+      return;
+    }
+    const vehicle = await userService.renameVehicle(req.user!.id, req.params.vehicleId as string, nickname);
+    res.json({ message: 'Nama kendaraan berhasil diubah.', data: vehicle });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
   }
 };
 
@@ -140,7 +155,7 @@ export const approveOrder = async (req: Request, res: Response) => {
 export const driverUpdateStatus = async (req: Request, res: Response) => {
   try {
     const { status } = req.body;
-    const order = await userService.driverUpdateOrderStatus(req.params.id, req.user!.id, status);
+    const order = await userService.driverUpdateOrderStatus(req.params.id as string, req.user!.id, status);
     res.json({ message: 'Status berhasil diperbarui oleh Driver.', data: order });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
@@ -159,9 +174,76 @@ export const getProfile = async (req: Request, res: Response) => {
 
 export const updateProfile = async (req: Request, res: Response) => {
   try {
-    const { name, phone, address } = req.body;
-    const profile = await userService.updateProfile(req.user!.id, { name, phone, address });
+    const { name, phone, address, imageUrl } = req.body;
+    const profile = await userService.updateProfile(req.user!.id, { name, phone, address, imageUrl });
     res.json({ message: 'Profil berhasil diperbarui.', data: profile });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+export const uploadProfilePhoto = async (req: Request, res: Response) => {
+  try {
+    if (!req.file) {
+      res.status(400).json({ error: 'File foto tidak ditemukan.' });
+      return;
+    }
+    const imageUrl = '/uploads/' + req.file.filename;
+    await userService.updateProfile(req.user!.id, { imageUrl });
+    res.json({ message: 'Foto profil berhasil diupload.', data: { imageUrl } });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// ========== ADDRESS MANAGEMENT ==========
+
+export const getAddresses = async (req: Request, res: Response) => {
+  try {
+    const addresses = await userService.getAddresses(req.user!.id);
+    res.json({ data: addresses });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+export const addAddress = async (req: Request, res: Response) => {
+  try {
+    const { label, address, latitude, longitude, isDefault } = req.body;
+    if (!label || !address) {
+      res.status(400).json({ error: 'Label dan alamat wajib diisi.' });
+      return;
+    }
+    const result = await userService.addAddress(req.user!.id, { label, address, latitude, longitude, isDefault });
+    res.status(201).json({ message: 'Alamat berhasil ditambahkan.', data: result });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+export const updateAddress = async (req: Request, res: Response) => {
+  try {
+    const { label, address, latitude, longitude } = req.body;
+    const result = await userService.updateAddress(req.user!.id, req.params.addressId as string, { label, address, latitude, longitude });
+    res.json({ message: 'Alamat berhasil diperbarui.', data: result });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+export const deleteAddress = async (req: Request, res: Response) => {
+  try {
+    const result = await userService.deleteAddress(req.user!.id, req.params.addressId as string);
+    res.json(result);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+export const setDefaultAddress = async (req: Request, res: Response) => {
+  try {
+    const result = await userService.setDefaultAddress(req.user!.id, req.params.addressId as string);
+    res.json({ message: 'Alamat default berhasil diubah.', data: result });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
   }

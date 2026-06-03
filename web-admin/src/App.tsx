@@ -10,6 +10,7 @@ import AdminLogin from './pages/Login';
 import AdminDashboard from './pages/Dashboard';
 import MitraManagement from './pages/MitraManagement';
 import OrderManagement from './pages/OrderManagement';
+import OrderDetail from './pages/OrderDetail';
 import MasterData from './pages/MasterData';
 
 // Protected Route Wrapper
@@ -35,6 +36,7 @@ function App() {
             <Route index element={<AdminDashboard />} />
             <Route path="mitra" element={<MitraManagement />} />
             <Route path="orders" element={<OrderManagement />} />
+            <Route path="orders/:id" element={<OrderDetail />} />
             <Route path="master-data" element={<MasterData />} />
           </Route>
 

@@ -1,9 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
-import { 
-  Wrench, MapPin, ArrowRight, Clock, 
-  Users, Activity, Plus, Minus, CheckCircle, Package, AlertCircle 
+import {
+  Activity,
+  ArrowRight,
+  CheckCircle,
+  Clock,
+  Minus,
+  Package,
+  Plus,
+  Users,
+  Wrench,
 } from 'lucide-react';
 
 const MitraDashboard = () => {
@@ -15,7 +22,7 @@ const MitraDashboard = () => {
     try {
       const [jobRes, profileRes] = await Promise.all([
         axios.get('/mitra/jobs'),
-        axios.get('/mitra/profile')
+        axios.get('/mitra/profile'),
       ]);
       setJobs(jobRes.data.data || []);
       setProfile(profileRes.data.data);
@@ -35,7 +42,7 @@ const MitraDashboard = () => {
   const handleUpdateCurrentCount = async (delta: number) => {
     if (!profile) return;
     const newCount = Math.max(0, profile.currentServiceCount + delta);
-    
+
     try {
       await axios.patch('/mitra/profile', { currentServiceCount: newCount });
       setProfile({ ...profile, currentServiceCount: newCount });
@@ -56,158 +63,175 @@ const MitraDashboard = () => {
   };
 
   const getStatusBadge = (status: string) => {
-    if (!status) return <span className="badge">Status Unknown</span>;
+    if (!status) return <span className="badge">Status unknown</span>;
     switch (status) {
-      case 'PENDING': return <span className="badge badge-warning">Baru / Menunggu Pick-up</span>;
-      case 'DRIVER_ASSIGNED': return <span className="badge badge-progress">Driver Menuju Lokasi</span>;
-      case 'ARRIVED_AT_PICKUP': return <span className="badge badge-progress">Driver di Lokasi Customer</span>;
-      case 'AT_MITRA': return <span className="badge badge-danger">Tiba di Depan Bengkel</span>;
-      case 'RECEIVED_BY_MITRA': return <span className="badge badge-success">Unit Diterima Bengkel</span>;
-      case 'WAITING_APPROVAL': return <span className="badge badge-danger">Menunggu ACC Customer</span>;
+      case 'PENDING': return <span className="badge badge-warning">Menunggu Pick-up</span>;
+      case 'DRIVER_ASSIGNED': return <span className="badge badge-progress">Driver menuju lokasi</span>;
+      case 'ARRIVED_AT_PICKUP': return <span className="badge badge-progress">Driver di lokasi customer</span>;
+      case 'AT_MITRA': return <span className="badge badge-danger">Tiba di bengkel</span>;
+      case 'RECEIVED_BY_MITRA': return <span className="badge badge-success">Unit diterima</span>;
+      case 'WAITING_APPROVAL': return <span className="badge badge-danger">Menunggu ACC customer</span>;
       default: return <span className="badge badge-progress">{status.replace('_', ' ')}</span>;
     }
   };
 
-  if (isLoading) return <div style={{ fontWeight: 800, padding: '20px', textAlign: 'center' }}>MEMUAT DASHBOARD...</div>;
+  if (isLoading) {
+    return (
+      <div className="soft-card soft-card-pad text-center" style={{ fontWeight: 800 }}>
+        Memuat dashboard bengkel...
+      </div>
+    );
+  }
 
   const isOverCapacity = profile?.currentServiceCount >= profile?.maxCapacity;
   const waitingReceiptJobs = jobs.filter(j => j.status === 'AT_MITRA');
   const activeServiceJobs = jobs.filter(j => j.status !== 'AT_MITRA');
 
   return (
-    <div className="animate-fade-in">
-      {/* 1. Dynamic Capacity Card */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px', marginBottom: '32px' }}>
-        <div className="card" style={{ border: '3px solid #000', background: isOverCapacity ? '#fff5f5' : '#fff', position: 'relative', overflow: 'hidden' }}>
-          <div style={{ position: 'absolute', top: 0, right: 0, padding: '8px 16px', background: '#000', color: '#fff', fontSize: '0.6rem', fontWeight: 900 }}>
-            SERVICE CAPACITY
+    <div className="dashboard-page">
+      <section className="dashboard-hero">
+        <div>
+          <div className="dashboard-eyebrow">Mitra Workshop</div>
+          <h1 className="dashboard-title">Antrean Servis & Jobcard</h1>
+          <p className="dashboard-subtitle">
+            Kelola kapasitas bengkel, penerimaan unit, dan pekerjaan servis aktif dari satu dashboard.
+          </p>
+        </div>
+        <Link to="/mitra/products" className="btn btn-primary">
+          Kelola Katalog
+        </Link>
+      </section>
+
+      <section className="dashboard-grid">
+        <div className="soft-stat-card">
+          <span className="soft-icon" style={{ background: isOverCapacity ? 'var(--danger)' : 'var(--success)' }}>
+            <Activity size={22} />
+          </span>
+          <div style={{ flex: 1 }}>
+            <div className="soft-label">Kapasitas Servis</div>
+            <div className="soft-value">
+              {profile?.currentServiceCount || 0}
+              <span style={{ color: 'var(--text-muted)', fontSize: '1rem' }}> / {profile?.maxCapacity || 10}</span>
+            </div>
+            <span className={`badge ${isOverCapacity ? 'badge-danger' : 'badge-success'}`} style={{ marginTop: 10 }}>
+              {isOverCapacity ? 'Bengkel penuh' : 'Menerima servis'}
+            </span>
           </div>
-          <div className="flex items-center gap-6 p-2">
-             <div style={{ background: isOverCapacity ? '#ff5e00' : '#000', color: '#fff', padding: '16px' }}>
-                <Activity size={32} />
-             </div>
-             <div style={{ flex: 1 }}>
-                <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#888', textTransform: 'uppercase' }}>Status Kesibukan</div>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                   <span style={{ fontSize: '2.5rem', fontWeight: 900, lineHeight: 1 }}>{profile?.currentServiceCount || 0}</span>
-                   <span style={{ fontSize: '1.2rem', fontWeight: 800, color: '#aaa' }}>/ {profile?.maxCapacity || 10}</span>
-                </div>
-                <div style={{ fontSize: '0.65rem', fontWeight: 800, color: isOverCapacity ? '#ff5e00' : '#10b981', marginTop: '4px' }}>
-                   {isOverCapacity ? 'BENGKEL PENUH' : 'MENERIMA SERVIS'}
-                </div>
-             </div>
-             <div className="flex flex-col gap-2">
-                <button 
-                  onClick={() => handleUpdateCurrentCount(1)}
-                  style={{ border: '2px solid #000', background: '#fff', padding: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                  title="Tambah Manual"
-                >
-                  <Plus size={16} />
-                </button>
-                <button 
-                  onClick={() => handleUpdateCurrentCount(-1)}
-                  style={{ border: '2px solid #000', background: '#fff', padding: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                  title="Kurang Manual"
-                >
-                  <Minus size={16} />
-                </button>
-             </div>
+          <div className="flex flex-col gap-2">
+            <button className="btn btn-secondary" style={{ width: 38, minHeight: 36, padding: 0 }} onClick={() => handleUpdateCurrentCount(1)} title="Tambah manual">
+              <Plus size={16} />
+            </button>
+            <button className="btn btn-secondary" style={{ width: 38, minHeight: 36, padding: 0 }} onClick={() => handleUpdateCurrentCount(-1)} title="Kurang manual">
+              <Minus size={16} />
+            </button>
           </div>
         </div>
 
-        <div className="card" style={{ border: '3px solid #000', display: 'flex', alignItems: 'center', gap: '20px' }}>
-           <div style={{ background: 'var(--brand-primary)', color: '#000', padding: '16px' }}>
-              <Users size={32} />
-           </div>
-           <div>
-              <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#888', textTransform: 'uppercase' }}>Antrean Aktif</div>
-              <div style={{ fontSize: '2.5rem', fontWeight: 900, lineHeight: 1 }}>{jobs.length}</div>
-              <div style={{ fontSize: '0.65rem', fontWeight: 800, color: '#666', marginTop: '4px' }}>UNIT MOTOR</div>
-           </div>
+        <div className="soft-stat-card">
+          <span className="soft-icon">
+            <Users size={22} />
+          </span>
+          <div>
+            <div className="soft-label">Antrean Aktif</div>
+            <div className="soft-value">{jobs.length}</div>
+            <div className="soft-label" style={{ marginTop: 6 }}>unit motor</div>
+          </div>
         </div>
-      </div>
+      </section>
 
-      {/* 2. LOGISTIK MASUK (VALIDASI UNIT) */}
       {waitingReceiptJobs.length > 0 && (
-        <section style={{ marginBottom: '40px' }}>
-           <div className="flex items-center gap-2 mb-4">
-              <Package size={20} color="var(--danger)" />
-              <h2 style={{ fontSize: '1.1rem', margin: 0, border: 'none', color: 'var(--danger)' }}>VALIDASI PENERIMAAN MOTOR ({waitingReceiptJobs.length})</h2>
-           </div>
-           <div className="flex flex-col gap-3">
-              {waitingReceiptJobs.map(job => (
-                <div key={job.id} style={{ background: '#000', color: '#fff', padding: '16px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: '2px solid #000' }}>
-                   <div>
-                      <div style={{ fontSize: '0.65rem', fontWeight: 900, color: 'var(--brand-primary)' }}>KURIR SUDAH SAMPAI DI DEPAN BENGKEL</div>
-                      <div style={{ fontWeight: 800, fontSize: '1.1rem' }}>{job.ticketId} - {job.vehicle?.plateNumber} ({job.customer?.name})</div>
-                   </div>
-                   <button 
-                     onClick={() => handleConfirmReceipt(job.id)}
-                     className="btn btn-primary" 
-                     style={{ padding: '8px 24px', fontSize: '0.75rem' }}
-                   >
-                     TERIMA UNIT & MASUKKAN WORKSHOP
-                   </button>
+        <section className="soft-card soft-card-pad">
+          <div className="flex items-center gap-3 mb-4">
+            <span className="soft-icon" style={{ background: 'var(--danger)', width: 40, height: 40, flexBasis: 40 }}>
+              <Package size={18} />
+            </span>
+            <div>
+              <h2 className="soft-section-title">Validasi Penerimaan Motor</h2>
+              <p style={{ margin: 0 }}>{waitingReceiptJobs.length} unit menunggu konfirmasi bengkel.</p>
+            </div>
+          </div>
+          <div className="soft-list">
+            {waitingReceiptJobs.map(job => (
+              <div key={job.id} className="soft-list-card flex justify-between items-center gap-4">
+                <div>
+                  <span className="badge badge-danger mb-2">Kurir sudah sampai</span>
+                  <div style={{ fontWeight: 800 }}>{job.ticketId} - {job.vehicle?.plateNumber}</div>
+                  <div className="soft-label">{job.customer?.name}</div>
                 </div>
-              ))}
-           </div>
+                <button className="btn btn-primary" onClick={() => handleConfirmReceipt(job.id)}>
+                  Terima Unit
+                </button>
+              </div>
+            ))}
+          </div>
         </section>
       )}
 
-      {/* 3. ANTREAN SERVIS */}
-      <div className="mb-4">
-        <h1 style={{ borderBottom: '3px solid #000', margin: 0, paddingBottom: '10px' }}>ANTREAN SERVIS & JOBCARD</h1>
-        <p style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', marginTop: '8px' }}>
-          Daftar motor pelanggan yang sedang dalam pengerjaan
-        </p>
-      </div>
-
-      {activeServiceJobs.length === 0 ? (
-        <div className="card text-center py-20" style={{ border: '2px dashed #ccc' }}>
-          <Wrench size={48} color="#ccc" className="mx-auto mb-4" />
-          <h3 style={{ color: '#999' }}>BELUM ADA ANTREAN SERVIS</h3>
+      <section className="soft-card soft-card-pad">
+        <div className="flex justify-between items-center gap-3 mb-4">
+          <div>
+            <h2 className="soft-section-title">Pekerjaan Servis Aktif</h2>
+            <p style={{ margin: 0 }}>Daftar motor pelanggan yang sedang diproses.</p>
+          </div>
+          <span className="badge badge-progress">{activeServiceJobs.length} jobcard</span>
         </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {activeServiceJobs.map(job => (
-            <div key={job.id} className="card" style={{ border: '2px solid #000', borderLeft: '10px solid #000' }}>
-              <div className="flex justify-between items-center mb-4">
-                <div className="flex items-center gap-3">
-                  <span style={{ fontWeight: 900, fontSize: '1.2rem' }}>{job.ticketId}</span>
+
+        {activeServiceJobs.length === 0 ? (
+          <div className="text-center py-20">
+            <Wrench size={46} color="var(--text-muted)" className="mx-auto mb-4" />
+            <h3 style={{ color: 'var(--text-muted)' }}>Belum ada antrean servis</h3>
+          </div>
+        ) : (
+          <div className="soft-list">
+            {activeServiceJobs.map(job => (
+              <article key={job.id} className="soft-list-card">
+                <div className="flex justify-between items-start gap-3 mb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="soft-icon soft-icon-muted" style={{ width: 42, height: 42, flexBasis: 42 }}>
+                      <CheckCircle size={18} />
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: '1.05rem' }}>{job.ticketId}</div>
+                      <div className="soft-label">
+                        <Clock size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />
+                        {new Date(job.createdAt).toLocaleString('id-ID', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          day: 'numeric',
+                          month: 'short',
+                        })}
+                      </div>
+                    </div>
+                  </div>
                   {getStatusBadge(job.status)}
                 </div>
-                <div className="flex items-center gap-2" style={{ fontSize: '0.75rem', fontWeight: 800, color: '#666' }}>
-                  <Clock size={14} />
-                  {new Date(job.createdAt).toLocaleString('id-ID', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }).toUpperCase()}
-                </div>
-              </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '20px' }}>
-                <div style={{ background: '#f9f9f9', padding: '12px', border: '1px solid #eee' }}>
-                  <div style={{ fontSize: '0.65rem', fontWeight: 900, color: '#888', textTransform: 'uppercase', marginBottom: '4px' }}>Customer</div>
-                  <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>{job.customer?.name?.toUpperCase()}</div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--brand-primary)', fontWeight: 700 }}>{job.customer?.phone}</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14, marginBottom: 18 }}>
+                  <div className="soft-info-box">
+                    <div className="soft-label mb-1">Customer</div>
+                    <div style={{ fontWeight: 800 }}>{job.customer?.name}</div>
+                    <div style={{ color: 'var(--brand-primary)', fontWeight: 700 }}>{job.customer?.phone}</div>
+                  </div>
+                  <div className="soft-info-box">
+                    <div className="soft-label mb-1">Kendaraan</div>
+                    <div style={{ fontWeight: 800 }}>{job.vehicle?.plateNumber}</div>
+                    <div style={{ color: 'var(--text-secondary)' }}>{job.vehicle?.brand} - {job.vehicle?.model}</div>
+                  </div>
                 </div>
-                <div style={{ background: '#f9f9f9', padding: '12px', border: '1px solid #eee' }}>
-                  <div style={{ fontSize: '0.65rem', fontWeight: 900, color: '#888', textTransform: 'uppercase', marginBottom: '4px' }}>Kendaraan</div>
-                  <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>{job.vehicle?.plateNumber}</div>
-                  <div style={{ fontSize: '0.8rem', color: '#666', fontWeight: 600 }}>{job.vehicle?.brand} - {job.vehicle?.model}</div>
-                </div>
-              </div>
 
-              <div style={{ borderTop: '2px solid #000', paddingTop: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 800 }}>
-                  <span style={{ color: '#888' }}>LAYANAN: </span>
-                  <span>{job.items?.length || 0} ITEM TERPILIH</span>
+                <div className="flex justify-between items-center gap-3">
+                  <div className="soft-label">
+                    Layanan: <strong style={{ color: 'var(--text-primary)' }}>{job.items?.length || 0} item terpilih</strong>
+                  </div>
+                  <Link to={`/mitra/job/${job.id}`} className="btn btn-primary">
+                    Buka Jobcard <ArrowRight size={16} />
+                  </Link>
                 </div>
-                <Link to={`/mitra/job/${job.id}`} className="btn btn-primary" style={{ padding: '8px 24px', fontSize: '0.75rem' }}>
-                  BUKA JOBCARD <ArrowRight size={16} />
-                </Link>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 };

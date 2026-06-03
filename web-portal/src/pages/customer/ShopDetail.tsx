@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { 
   Store, MapPin, Star, Clock, ShoppingCart, 
@@ -56,6 +56,7 @@ interface Vehicle {
 const ShopDetail = () => {
   const { mitraId } = useParams();
   const navigate = useNavigate();
+  const locationState = useLocation().state as { preselectedVehicleId?: string } | null;
   const [activeTab, setActiveTab] = useState<'katalog' | 'booking'>('katalog');
   
   // Helper to get image URL
@@ -99,7 +100,13 @@ const ShopDetail = () => {
         setMitra(selectedMitra);
         setServices(srvRes.data.data);
         setVehicles(vehRes.data.data);
-        if (vehRes.data.data.length > 0) setVehicleId(vehRes.data.data[0].id);
+        
+        // Auto select preselected vehicle if matching
+        if (locationState?.preselectedVehicleId && vehRes.data.data.some((v: any) => v.id === locationState.preselectedVehicleId)) {
+          setVehicleId(locationState.preselectedVehicleId);
+        } else if (vehRes.data.data.length > 0) {
+          setVehicleId(vehRes.data.data[0].id);
+        }
 
         // Default location
         if (navigator.geolocation) {
@@ -343,7 +350,7 @@ const ShopDetail = () => {
 
               <div className="input-group">
                 <label><MapPin size={14} style={{ verticalAlign: 'middle', marginRight: '4px' }} /> PIN POINT LOKASI {serviceType === 'ON_SITE' ? 'SERVIS' : 'PENJEMPUTAN'}</label>
-                <div style={{ height: '200px', border: '2px solid #000' }}>
+                <div className="booking-map-shell booking-map-shell-compact">
                   <MapContainer 
                     center={location ? [location.lat, location.lng] : [-6.200000, 106.816666]} 
                     zoom={13} 

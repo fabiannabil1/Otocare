@@ -1,0 +1,20 @@
+import { Request, Response } from 'express';
+export declare const login: (req: Request, res: Response) => Promise<void>;
+export declare const register: (req: Request, res: Response) => Promise<void>;
+export declare const getActiveJobs: (req: Request, res: Response) => Promise<void>;
+export declare const getJobHistory: (req: Request, res: Response) => Promise<void>;
+export declare const getJobDetail: (req: Request, res: Response) => Promise<void>;
+export declare const addExtraItems: (req: Request, res: Response) => Promise<void>;
+export declare const inputDiagnosis: (req: Request, res: Response) => Promise<void>;
+export declare const confirmReceipt: (req: Request, res: Response) => Promise<void>;
+export declare const updateJobStatus: (req: Request, res: Response) => Promise<void>;
+export declare const getProducts: (req: Request, res: Response) => Promise<void>;
+export declare const addProduct: (req: Request, res: Response) => Promise<void>;
+export declare const deleteProduct: (req: Request, res: Response) => Promise<void>;
+export declare const getProfile: (req: Request, res: Response) => Promise<void>;
+export declare const updateProfile: (req: Request, res: Response) => Promise<void>;
+export declare const getMechanics: (req: Request, res: Response) => Promise<void>;
+export declare const addMechanic: (req: Request, res: Response) => Promise<void>;
+export declare const deleteMechanic: (req: Request, res: Response) => Promise<void>;
+export declare const assignMechanic: (req: Request, res: Response) => Promise<void>;
+//# sourceMappingURL=mitra.controller.d.ts.map

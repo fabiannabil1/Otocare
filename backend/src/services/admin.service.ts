@@ -34,7 +34,7 @@ export const getAllOrders = async (status?: string) => {
     include: {
       customer: { select: { id: true, name: true, phone: true, address: true } },
       mitra: { include: { user: { select: { phone: true } } } },
-      driver: { select: { id: true, name: true, phone: true } },
+      vehicle: true,
       items: { include: { item: true } },
     },
     orderBy: { createdAt: 'desc' },
@@ -46,9 +46,11 @@ export const getOrderDetail = async (orderId: string) => {
     where: { id: orderId },
     include: {
       customer: true,
-      mitra: true,
-      driver: true,
+      mitra: { include: { user: { select: { name: true, phone: true } } } },
+      vehicle: true,
       items: { include: { item: true } },
+      payment: true,
+      statusHistory: { orderBy: { createdAt: 'asc' } },
     },
   });
   if (!order) throw new Error('Order tidak ditemukan.');
@@ -175,6 +177,7 @@ export const getDashboardStats = async () => {
     todayOrders,
     pendingMitra, 
     totalMitra, 
+    activeMitra,
     totalDrivers, 
     totalCustomers, 
     totalRevenue,
@@ -187,6 +190,7 @@ export const getDashboardStats = async () => {
     prisma.order.count({ where: { createdAt: { gte: todayStart } } }),
     prisma.mitra.findMany({ where: { status: 'INACTIVE' }, include: { user: true }, take: 5 }),
     prisma.mitra.count(),
+    prisma.mitra.count({ where: { status: 'ACTIVE' } }),
     prisma.user.count({ where: { role: 'DRIVER' } }),
     prisma.user.count({ where: { role: 'CUSTOMER' } }),
     prisma.order.aggregate({
@@ -207,6 +211,7 @@ export const getDashboardStats = async () => {
     todayOrders,
     pendingMitra, 
     totalMitra, 
+    activeMitra,
     totalDrivers, 
     totalCustomers,
     totalRevenue: totalRevenue._sum.totalPrice || 0,

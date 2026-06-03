@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 
 // Konfigurasi Axios global
-axios.defaults.baseURL = 'http://localhost:3000/api/v1';
+axios.defaults.baseURL = '/api/v1';
 
 interface UserData {
   id: string;

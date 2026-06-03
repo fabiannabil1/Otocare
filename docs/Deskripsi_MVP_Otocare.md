@@ -16,13 +16,13 @@ Fokus utama untuk pelanggan adalah kemudahan akses dan jaminan harga pasti tanpa
 
 * **Price Transparency Catalog (Katalog Harga Transparan):**
     Antarmuka web yang menyajikan daftar layanan servis (misal: servis ringan, ganti oli, ganti kampas rem). Pelanggan dapat langsung melihat harga yang **telah dikunci mutlak oleh sistem**. Tidak ada negosiasi atau harga tersembunyi, yang langsung membangun kepercayaan (*trust*) sejak awal.
-* **Formulir Booking & Pick-up/Delivery:**
+* **Formulir Booking (Pick-up/Delivery & Drop-off):**
     Formulir pemesanan yang minimalis dan langsung pada intinya. Pelanggan cukup memasukkan:
   * Nama & No. WhatsApp
   * Alamat asal (kos/kampus/kantor)
   * Plat nomor & tipe motor
   * Keluhan awal motor
-  * Pilihan jadwal penjemputan (*pick-up*) motor.
+  * Pilihan metode penyerahan: dijemput (*pick-up*) atau diantar sendiri oleh pelanggan (*drop-off*) ke bengkel terdekat.
 * **Pembayaran Digital Terpusat (Cashless):**
     Menghindari kecurangan di lapangan, seluruh pembayaran dilakukan secara terpusat ke rekening admin otocare (melalui QRIS Statis atau Transfer Bank). Uang tidak diserahkan ke mekanik di lapangan, sehingga transparansi harga terjamin penuh.
 
@@ -52,6 +52,8 @@ Bengkel tidak dibebani aplikasi yang rumit. Fokus mereka adalah melihat tugas da
 
 * **Nota Estimasi & Jobcard Digital:**
     Dasbor sangat sederhana bagi bengkel untuk melihat keluhan pelanggan dan daftar pengerjaan. Saat bengkel memasukkan item servis atau suku cadang tambahan, **harganya otomatis terkunci mengikuti Master Data otocare**, sehingga bengkel tidak dapat menaikkan harga secara sepihak.
+* **Dokumentasi Visual Servis (Transparansi Mutlak):**
+    Sistem mewajibkan bengkel untuk mengunggah foto/video sebagai bukti (kondisi komponen sebelum diganti, proses pengerjaan, dan suku cadang bekas). Dokumentasi ini tersimpan di sistem dan dapat dilihat pelanggan, mengeliminasi kecurigaan penipuan.
 * **Riwayat Servis Digital (Digital Service Record):**
     Sistem yang secara otomatis mencatat setiap komponen yang diperbaiki dan suku cadang yang diganti dalam database PostgreSQL. Ini menciptakan rekam jejak yang nantinya sangat berguna untuk mempertahankan nilai jual kembali kendaraan bekas pelanggan.
 

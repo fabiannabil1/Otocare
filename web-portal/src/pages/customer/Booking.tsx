@@ -32,6 +32,12 @@ interface Vehicle {
   brand: string;
 }
 
+interface ActiveOrder {
+  vehicleId: string;
+  ticketId: string;
+  status: string;
+}
+
 interface ServiceItem {
   id: string;
   name: string;
@@ -41,11 +47,23 @@ interface ServiceItem {
   imageUrl?: string;
 }
 
+interface SavedAddress {
+  id: string;
+  label: string;
+  address: string;
+  latitude: number | null;
+  longitude: number | null;
+  isDefault: boolean;
+}
+
 const Booking = () => {
   const { mitraId } = useParams();
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [mitraName, setMitraName] = useState('');
+  const [activeOrders, setActiveOrders] = useState<ActiveOrder[]>([]);
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState('');
   
   // Form State
   const [serviceType, setServiceType] = useState<'PICKUP_DELIVERY' | 'ON_SITE'>('PICKUP_DELIVERY');
@@ -70,22 +88,51 @@ const Booking = () => {
 
     const fetchData = async () => {
       try {
-        const [vehRes, srvRes, mitraRes] = await Promise.all([
+        const [vehRes, srvRes, mitraRes, ordersRes, addrRes] = await Promise.all([
           axios.get('/user/vehicles'),
           axios.get('/user/services', { params: { mitraId } }),
-          axios.get('/user/mitra') 
+          axios.get('/user/mitra'),
+          axios.get('/user/orders'),
+          axios.get('/user/addresses')
         ]);
         setVehicles(vehRes.data.data);
-        if (vehRes.data.data.length > 0) setVehicleId(vehRes.data.data[0].id);
         setServices(srvRes.data.data);
         const selectedMitra = mitraRes.data.data.find((m: any) => m.id === mitraId);
         if (selectedMitra) setMitraName(selectedMitra.name);
+
+        // Identifikasi kendaraan yang sedang dalam servis aktif
+        const active: ActiveOrder[] = (ordersRes.data.data || [])
+          .filter((o: any) => !['FINISHED', 'CANCELLED'].includes(o.status))
+          .map((o: any) => ({ vehicleId: o.vehicleId, ticketId: o.ticketId, status: o.status }));
+        setActiveOrders(active);
+
+        // Set default vehicle ke kendaraan pertama yang TIDAK sedang aktif servis
+        const activeVehicleIds = new Set(active.map(a => a.vehicleId));
+        const availableVehicle = vehRes.data.data.find((v: Vehicle) => !activeVehicleIds.has(v.id));
+        if (availableVehicle) setVehicleId(availableVehicle.id);
+        else if (vehRes.data.data.length > 0) setVehicleId(vehRes.data.data[0].id);
+
+        // Load saved addresses, auto-select default
+        const addrs: SavedAddress[] = addrRes.data.data || [];
+        setSavedAddresses(addrs);
+        const defaultAddr = addrs.find(a => a.isDefault);
+        if (defaultAddr) {
+          setSelectedAddressId(defaultAddr.id);
+          setAddress(defaultAddr.address);
+          if (defaultAddr.latitude && defaultAddr.longitude) {
+            setLocation({ lat: defaultAddr.latitude, lng: defaultAddr.longitude });
+          }
+        }
       } catch (err) {
         console.error(err);
       }
     };
     fetchData();
   }, []);
+
+  // Cek apakah kendaraan terpilih sedang dalam servis aktif
+  const activeOrderForSelected = activeOrders.find(o => o.vehicleId === vehicleId);
+  const isVehicleBusy = !!activeOrderForSelected;
 
   const handleToggleService = (id: string) => {
     setSelectedServices(prev => 
@@ -141,6 +188,21 @@ const Booking = () => {
             <AlertCircle size={16} /> ERROR: {error}
           </div>
         )}
+
+        {isVehicleBusy && (
+          <div className="mb-6 p-4" style={{ background: '#FFF3E0', border: '2px solid #E65100', display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+            <AlertCircle size={20} style={{ color: '#E65100', flexShrink: 0, marginTop: '2px' }} />
+            <div>
+              <div style={{ fontWeight: 900, fontSize: '0.8rem', textTransform: 'uppercase', color: '#E65100', marginBottom: '4px' }}>
+                ⚠ Kendaraan Sedang Dalam Servis
+              </div>
+              <div style={{ fontSize: '0.75rem', fontWeight: 600, color: '#333' }}>
+                Kendaraan ini masih memiliki order aktif <strong style={{ color: '#E65100' }}>({activeOrderForSelected?.ticketId})</strong> dengan status <strong>{activeOrderForSelected?.status?.replace(/_/g, ' ')}</strong>.
+                Silakan selesaikan atau batalkan order tersebut terlebih dahulu sebelum membuat booking baru.
+              </div>
+            </div>
+          </div>
+        )}
         
         <form onSubmit={handleBooking} className="flex flex-col gap-8">
           
@@ -192,9 +254,14 @@ const Booking = () => {
                     required
                     style={{ fontWeight: 700, height: '42px' }}
                   >
-                    {vehicles.map(v => (
-                      <option key={v.id} value={v.id}>{v.plateNumber} - {v.brand}</option>
-                    ))}
+                    {vehicles.map(v => {
+                      const isBusy = activeOrders.some(o => o.vehicleId === v.id);
+                      return (
+                        <option key={v.id} value={v.id}>
+                          {v.plateNumber} - {v.brand}{isBusy ? ' ⚠ SEDANG DISERVIS' : ''}
+                        </option>
+                      );
+                    })}
                     {vehicles.length === 0 && <option>Belum ada kendaraan</option>}
                   </select>
                </div>
@@ -251,7 +318,7 @@ const Booking = () => {
               <MapPin size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> 
               PIN POINT LOKASI {serviceType === 'ON_SITE' ? 'PENGERJAAN' : 'PENJEMPUTAN'}
             </label>
-            <div style={{ height: '300px', border: '2px solid #000', overflow: 'hidden' }}>
+            <div className="booking-map-shell">
               <MapContainer 
                 center={location ? [location.lat, location.lng] : [-6.200000, 106.816666]} 
                 zoom={13} 
@@ -272,15 +339,60 @@ const Booking = () => {
           {/* Alamat & Jadwal */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '32px' }}>
             <div className="input-group">
-              <label>ALAMAT LENGKAP DETAIL</label>
-              <textarea 
-                className="input-field"
-                placeholder="Patokan, Nama Perumahan, No Rumah..."
-                style={{ minHeight: '80px', fontWeight: 600 }}
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                required
-              />
+              <label>PILIH ALAMAT TERSIMPAN</label>
+              {savedAddresses.length > 0 ? (
+                <>
+                  <select
+                    className="input-field"
+                    value={selectedAddressId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setSelectedAddressId(id);
+                      if (id === '') {
+                        setAddress('');
+                      } else {
+                        const selected = savedAddresses.find(a => a.id === id);
+                        if (selected) {
+                          setAddress(selected.address);
+                          if (selected.latitude && selected.longitude) {
+                            setLocation({ lat: selected.latitude, lng: selected.longitude });
+                          }
+                        }
+                      }
+                    }}
+                    style={{ fontWeight: 700, height: '42px', marginBottom: '8px' }}
+                  >
+                    <option value="">-- Ketik alamat manual --</option>
+                    {savedAddresses.map(a => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}{a.isDefault ? ' ⭐' : ''} — {a.address.substring(0, 50)}{a.address.length > 50 ? '...' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <textarea 
+                    className="input-field"
+                    placeholder="Patokan, Nama Perumahan, No Rumah..."
+                    style={{ minHeight: '60px', fontWeight: 600 }}
+                    value={address}
+                    onChange={(e) => { setAddress(e.target.value); setSelectedAddressId(''); }}
+                    required
+                  />
+                </>
+              ) : (
+                <>
+                  <textarea 
+                    className="input-field"
+                    placeholder="Patokan, Nama Perumahan, No Rumah..."
+                    style={{ minHeight: '80px', fontWeight: 600 }}
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    required
+                  />
+                  <p style={{ fontSize: '0.65rem', fontWeight: 700, color: '#666', marginTop: '6px' }}>
+                    💡 Simpan alamat di halaman Profil agar lebih cepat saat booking.
+                  </p>
+                </>
+              )}
             </div>
             <div className="input-group">
               <label><Calendar size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> JADWAL JEMPUT / DATANG</label>
@@ -296,8 +408,8 @@ const Booking = () => {
           </div>
 
           <div className="mt-4 pt-8" style={{ borderTop: '2px solid #eee' }}>
-            <button type="submit" className="btn btn-primary btn-full" disabled={isLoading || vehicles.length === 0} style={{ padding: '16px' }}>
-              {isLoading ? 'MEMPROSES PESANAN...' : 'KONFIRMASI & CARI MEKANIK'}
+            <button type="submit" className="btn btn-primary btn-full" disabled={isLoading || vehicles.length === 0 || isVehicleBusy} style={{ padding: '16px', opacity: isVehicleBusy ? 0.5 : 1 }}>
+              {isLoading ? 'MEMPROSES PESANAN...' : isVehicleBusy ? '⚠ KENDARAAN SEDANG DALAM SERVIS' : 'KONFIRMASI & CARI MEKANIK'}
             </button>
           </div>
 

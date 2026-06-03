@@ -74,17 +74,30 @@ export const getActiveMitra = async () => {
 
 // ========== KENDARAAN (VEHICLE) ==========
 
-export const registerVehicle = async (customerId: string, plateNumber: string, brand: string, model?: string) => {
+export const registerVehicle = async (customerId: string, plateNumber: string, brand: string, model?: string, nickname?: string) => {
   const existing = await prisma.customerVehicle.findUnique({ where: { plateNumber } });
   if (existing) throw new Error('Kendaraan dengan plat nomor ini sudah terdaftar.');
 
   return prisma.customerVehicle.create({
-    data: { customerId, plateNumber, brand, model },
+    data: { customerId, plateNumber, brand, model, nickname },
   });
 };
 
 export const getMyVehicles = async (customerId: string) => {
-  return prisma.customerVehicle.findMany({ where: { customerId } });
+  return prisma.customerVehicle.findMany({ 
+    where: { customerId },
+    orderBy: { createdAt: 'asc' }
+  });
+};
+
+export const renameVehicle = async (customerId: string, vehicleId: string, nickname: string) => {
+  const existing = await prisma.customerVehicle.findFirst({ where: { id: vehicleId, customerId } });
+  if (!existing) throw new Error('Kendaraan tidak ditemukan.');
+
+  return prisma.customerVehicle.update({
+    where: { id: vehicleId },
+    data: { nickname }
+  });
 };
 
 // ========== BOOKING / ORDER ==========
@@ -103,6 +116,17 @@ export const createOrder = async (
     serviceIds: string[]; // ID dari MasterItem yang dipilih
   }
 ) => {
+  // Cegah booking ganda: pastikan kendaraan tidak sedang dalam servis aktif
+  const activeOrder = await prisma.order.findFirst({
+    where: {
+      vehicleId: data.vehicleId,
+      status: { notIn: ['FINISHED', 'CANCELLED'] },
+    },
+  });
+  if (activeOrder) {
+    throw new Error(`Kendaraan ini masih dalam proses servis (Ticket: ${activeOrder.ticketId}). Selesaikan atau batalkan order tersebut terlebih dahulu.`);
+  }
+
   // Generate ticket ID (OTC-XXXXX)
   const count = await prisma.order.count();
   const ticketId = `OTC-${String(count + 1).padStart(5, '0')}`;
@@ -269,16 +293,86 @@ export const driverUpdateOrderStatus = async (orderId: string, driverId: string,
 export const getProfile = async (userId: string) => {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, name: true, phone: true, address: true, role: true, createdAt: true }
+    select: { id: true, name: true, phone: true, address: true, imageUrl: true, role: true, createdAt: true }
   });
   if (!user) throw new Error('User tidak ditemukan.');
   return user;
 };
 
-export const updateProfile = async (userId: string, data: { name?: string, phone?: string, address?: string }) => {
+export const updateProfile = async (userId: string, data: { name?: string, phone?: string, address?: string, imageUrl?: string }) => {
   return prisma.user.update({
     where: { id: userId },
     data,
-    select: { id: true, name: true, phone: true, address: true, role: true }
+    select: { id: true, name: true, phone: true, address: true, imageUrl: true, role: true }
   });
+};
+
+// ========== ADDRESS MANAGEMENT (Multi-Address) ==========
+
+export const getAddresses = async (userId: string) => {
+  return prisma.userAddress.findMany({
+    where: { userId },
+    orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+  });
+};
+
+export const addAddress = async (userId: string, data: { label: string; address: string; latitude?: number; longitude?: number; isDefault?: boolean }) => {
+  // Jika ini alamat pertama atau diminta sebagai default, set sebagai default
+  const existingCount = await prisma.userAddress.count({ where: { userId } });
+  const shouldBeDefault = data.isDefault || existingCount === 0;
+
+  if (shouldBeDefault) {
+    // Reset semua alamat lain dari default
+    await prisma.userAddress.updateMany({
+      where: { userId, isDefault: true },
+      data: { isDefault: false },
+    });
+  }
+
+  return prisma.userAddress.create({
+    data: {
+      userId,
+      label: data.label,
+      address: data.address,
+      latitude: data.latitude,
+      longitude: data.longitude,
+      isDefault: shouldBeDefault,
+    },
+  });
+};
+
+export const updateAddress = async (userId: string, addressId: string, data: { label?: string; address?: string; latitude?: number; longitude?: number }) => {
+  const existing = await prisma.userAddress.findFirst({ where: { id: addressId, userId } });
+  if (!existing) throw new Error('Alamat tidak ditemukan.');
+
+  return prisma.userAddress.update({
+    where: { id: addressId },
+    data,
+  });
+};
+
+export const deleteAddress = async (userId: string, addressId: string) => {
+  const existing = await prisma.userAddress.findFirst({ where: { id: addressId, userId } });
+  if (!existing) throw new Error('Alamat tidak ditemukan.');
+
+  await prisma.userAddress.delete({ where: { id: addressId } });
+
+  // Jika yang dihapus adalah default, set alamat pertama yang tersisa sebagai default
+  if (existing.isDefault) {
+    const firstRemaining = await prisma.userAddress.findFirst({ where: { userId }, orderBy: { createdAt: 'asc' } });
+    if (firstRemaining) {
+      await prisma.userAddress.update({ where: { id: firstRemaining.id }, data: { isDefault: true } });
+    }
+  }
+
+  return { message: 'Alamat berhasil dihapus.' };
+};
+
+export const setDefaultAddress = async (userId: string, addressId: string) => {
+  const existing = await prisma.userAddress.findFirst({ where: { id: addressId, userId } });
+  if (!existing) throw new Error('Alamat tidak ditemukan.');
+
+  // Reset semua, lalu set yang dipilih
+  await prisma.userAddress.updateMany({ where: { userId, isDefault: true }, data: { isDefault: false } });
+  return prisma.userAddress.update({ where: { id: addressId }, data: { isDefault: true } });
 };

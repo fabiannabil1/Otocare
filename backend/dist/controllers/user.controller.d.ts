@@ -1,0 +1,21 @@
+import { Request, Response } from 'express';
+export declare const register: (req: Request, res: Response) => Promise<void>;
+export declare const login: (req: Request, res: Response) => Promise<void>;
+export declare const getServices: (req: Request, res: Response) => Promise<void>;
+export declare const getActiveMitra: (_req: Request, res: Response) => Promise<void>;
+export declare const registerVehicle: (req: Request, res: Response) => Promise<void>;
+export declare const getMyVehicles: (req: Request, res: Response) => Promise<void>;
+export declare const renameVehicle: (req: Request, res: Response) => Promise<void>;
+export declare const createOrder: (req: Request, res: Response) => Promise<void>;
+export declare const getMyOrders: (req: Request, res: Response) => Promise<void>;
+export declare const getOrderDetail: (req: Request, res: Response) => Promise<void>;
+export declare const approveOrder: (req: Request, res: Response) => Promise<void>;
+export declare const driverUpdateStatus: (req: Request, res: Response) => Promise<void>;
+export declare const getProfile: (req: Request, res: Response) => Promise<void>;
+export declare const updateProfile: (req: Request, res: Response) => Promise<void>;
+export declare const getAddresses: (req: Request, res: Response) => Promise<void>;
+export declare const addAddress: (req: Request, res: Response) => Promise<void>;
+export declare const updateAddress: (req: Request, res: Response) => Promise<void>;
+export declare const deleteAddress: (req: Request, res: Response) => Promise<void>;
+export declare const setDefaultAddress: (req: Request, res: Response) => Promise<void>;
+//# sourceMappingURL=user.controller.d.ts.map

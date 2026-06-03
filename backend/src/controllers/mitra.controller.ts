@@ -99,7 +99,7 @@ export const inputDiagnosis = async (req: Request, res: Response) => {
 
 export const confirmReceipt = async (req: Request, res: Response) => {
   try {
-    const order = await mitraService.confirmUnitReceipt(req.user!.mitraId!, req.params.id);
+    const order = await mitraService.confirmUnitReceipt(req.user!.mitraId!, req.params.id as string);
     res.json({ message: 'Unit motor berhasil dikonfirmasi telah diterima bengkel.', data: order });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
@@ -151,9 +151,9 @@ export const addProduct = async (req: Request, res: Response) => {
   }
 };
 
-export const deleteProduct = async (id: string, mitraId: string) => {
+export const deleteProduct = async (req: Request, res: Response) => {
   try {
-    await mitraService.deleteMitraProduct(id, mitraId);
+    await mitraService.deleteMitraProduct(req.params.id as string, req.user!.mitraId!);
     res.json({ message: 'Produk berhasil dihapus.' });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
@@ -217,7 +217,7 @@ export const addMechanic = async (req: Request, res: Response) => {
 
 export const deleteMechanic = async (req: Request, res: Response) => {
   try {
-    await mitraService.deleteMechanic(req.user!.mitraId!, req.params.id);
+    await mitraService.deleteMechanic(req.user!.mitraId!, req.params.id as string);
     res.json({ message: 'Mekanik berhasil dihapus.' });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
@@ -227,7 +227,7 @@ export const deleteMechanic = async (req: Request, res: Response) => {
 export const assignMechanic = async (req: Request, res: Response) => {
   try {
     const { mechanicId } = req.body;
-    const order = await mitraService.assignMechanicToOrder(req.user!.mitraId!, req.params.id, mechanicId);
+    const order = await mitraService.assignMechanicToOrder(req.user!.mitraId!, req.params.id as string, mechanicId);
     res.json({ message: 'Mekanik berhasil ditugaskan.', data: order });
   } catch (err: any) {
     res.status(400).json({ error: err.message });

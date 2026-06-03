@@ -2,13 +2,14 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 
 // Konfigurasi Axios global
-axios.defaults.baseURL = 'http://localhost:3000/api/v1';
+axios.defaults.baseURL = '/api/v1';
 
 interface UserData {
   id: string;
   name: string;
   phone: string;
   role: string;
+  imageUrl?: string;
 }
 
 interface AuthContextType {
@@ -39,6 +40,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     
     setIsLoading(false);
+
+    // Interceptor untuk auto logout jika token tidak valid/kadaluarsa (401)
+    const interceptor = axios.interceptors.response.use(
+      (response) => response,
+      (error) => {
+        if (error.response?.status === 401) {
+          logout();
+          window.location.href = '/login';
+        }
+        return Promise.reject(error);
+      }
+    );
+
+    return () => {
+      axios.interceptors.response.eject(interceptor);
+    };
   }, []);
 
   const login = (userData: UserData, newToken: string) => {

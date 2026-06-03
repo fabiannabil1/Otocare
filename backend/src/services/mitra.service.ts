@@ -244,7 +244,7 @@ export const getMitraProfile = async (mitraId: string) => {
 
 export const updateMitraProfile = async (
   mitraId: string, 
-  data: { name?: string; address?: string; latitude?: number; longitude?: number; imageUrl?: string }
+  data: { name?: string; address?: string; latitude?: number; longitude?: number; imageUrl?: string; maxCapacity?: number; currentServiceCount?: number }
 ) => {
   return prisma.mitra.update({
     where: { id: mitraId },

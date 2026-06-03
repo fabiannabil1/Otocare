@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { MapPin, Phone, ChevronRight, Store, Star, Crosshair } from 'lucide-react';
+import { MapPin, ChevronRight, Store, Star, Crosshair, LocateFixed, Loader2, ArrowLeft } from 'lucide-react';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 
-// Custom Marker Icon
+// Custom Marker Icon (workshops)
 const customIcon = L.icon({
   iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
   iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
@@ -17,29 +17,100 @@ const customIcon = L.icon({
   shadowSize: [41, 41]
 });
 
+// Custom User Location Marker Icon (blue)
+const userLocationIcon = L.divIcon({
+  className: 'user-location-marker',
+  html: `<div style="
+    width: 20px;
+    height: 20px;
+    background: #3b82f6;
+    border: 3px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.35), 0 2px 6px rgba(0,0,0,0.3);
+  "></div>
+  <div style="
+    width: 2px;
+    height: 16px;
+    background: #3b82f6;
+    margin: 0 auto;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+  "></div>`,
+  iconSize: [20, 38],
+  iconAnchor: [10, 38],
+  popupAnchor: [0, -38],
+});
+
+// Component to fly map to user location
+const FlyToUser = ({ position }: { position: [number, number] | null }) => {
+  const map = useMap();
+  useEffect(() => {
+    if (position) {
+      map.flyTo(position, 15, { duration: 1.5 });
+    }
+  }, [position, map]);
+  return null;
+};
+
 // Component to handle map recentering
 const RecenterButton = ({ center }: { center: [number, number] }) => {
   const map = useMap();
   return (
-    <button 
+    <button
       onClick={() => map.setView(center, 12)}
       style={{
         position: 'absolute',
-        top: '10px',
-        right: '10px',
-        zIndex: 1000,
-        background: '#fff',
-        border: '2px solid #000',
-        padding: '8px',
+        top: '80px',
+        right: '16px',
+        zIndex: 800,
+        background: 'rgba(255, 255, 255, 0.95)',
+        border: '1px solid rgba(0, 0, 0, 0.1)',
+        borderRadius: '10px',
+        padding: '10px',
         cursor: 'pointer',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        boxShadow: '2px 2px 0px #000'
+        boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
+        backdropFilter: 'blur(10px)',
+        transition: 'all 0.2s ease',
       }}
       title="Kembali ke Pusat"
     >
-      <Crosshair size={20} />
+      <Crosshair size={18} color="#475569" />
+    </button>
+  );
+};
+
+// Component to locate user
+const LocateMeButton = ({ onLocate, isLocating }: { onLocate: () => void; isLocating: boolean }) => {
+  return (
+    <button
+      onClick={onLocate}
+      disabled={isLocating}
+      style={{
+        position: 'absolute',
+        top: '130px',
+        right: '16px',
+        zIndex: 800,
+        background: 'rgba(255, 255, 255, 0.95)',
+        border: '1px solid rgba(0, 0, 0, 0.1)',
+        borderRadius: '10px',
+        padding: '10px',
+        cursor: 'pointer',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
+        backdropFilter: 'blur(10px)',
+        transition: 'all 0.2s ease',
+      }}
+      title="Temukan Lokasi Saya"
+    >
+      {isLocating ? (
+        <Loader2 className="animate-spin" size={18} color="#ff6b2c" />
+      ) : (
+        <LocateFixed size={18} color="#475569" />
+      )}
     </button>
   );
 };
@@ -57,6 +128,8 @@ interface Mitra {
 const MapExplore = () => {
   const [mitras, setMitras] = useState<Mitra[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
   const navigate = useNavigate();
   const DEFAULT_CENTER: [number, number] = [-6.200000, 106.816666];
 
@@ -87,129 +160,215 @@ const MapExplore = () => {
     fetchMitra();
   }, []);
 
+  // Handler: Get user's current location via Geolocation API
+  const handleLocateMe = () => {
+    if (!navigator.geolocation) {
+      alert('Geolokasi tidak didukung oleh browser Anda.');
+      return;
+    }
+
+    setIsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const { latitude, longitude } = position.coords;
+        setUserLocation([latitude, longitude]);
+        setIsLocating(false);
+      },
+      (error) => {
+        console.error('Geolocation error:', error);
+        setIsLocating(false);
+        switch (error.code) {
+          case error.PERMISSION_DENIED:
+            alert('Izin lokasi ditolak. Silakan aktifkan izin lokasi di pengaturan browser Anda.');
+            break;
+          case error.POSITION_UNAVAILABLE:
+            alert('Informasi lokasi tidak tersedia. Coba lagi nanti.');
+            break;
+          case error.TIMEOUT:
+            alert('Waktu permintaan lokasi habis. Coba lagi.');
+            break;
+          default:
+            alert('Gagal mendapatkan lokasi. Silakan coba lagi.');
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0,
+      }
+    );
+  };
+
   const validMitras = mitras.filter(m => m.latitude !== null && m.longitude !== null && m.latitude !== undefined && m.longitude !== undefined);
 
   return (
-    <div style={{ height: 'calc(100vh - 120px)', display: 'flex', flexDirection: 'column' }}>
-      <div className="mb-4">
-        <h1 style={{ borderBottom: '3px solid #000', margin: 0, paddingBottom: '10px' }}>PETA SEBARAN BENGKEL</h1>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '8px' }}>
-          <p style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', margin: 0 }}>
-            Terdeteksi <span className="text-brand">{validMitras.length}</span> Bengkel Aktif dalam jangkauan
-          </p>
-          <button 
-            onClick={() => navigate('/customer/explore')}
-            className="btn btn-secondary"
-            style={{ padding: '4px 12px', fontSize: '0.65rem', height: 'auto', border: '1px solid #000' }}
-          >
-            LIHAT DAFTAR
-          </button>
-        </div>
-      </div>
-
-      <div style={{ 
-        flex: 1, 
-        border: '2px solid #000', 
-        position: 'relative',
-        background: '#eee',
-        overflow: 'hidden'
-      }}>
-        {isLoading ? (
-          <div className="flex items-center justify-center h-full bg-white">
-            <div className="flex flex-col items-center gap-4">
-              <div className="animate-spin" style={{ width: '40px', height: '40px', border: '4px solid #eee', borderTopColor: '#000', borderRadius: '50%' }}></div>
-              <div style={{ fontWeight: 800, fontSize: '0.8rem', textTransform: 'uppercase' }}>MEMUAT DATA SPASIAL...</div>
-            </div>
+    <div style={{
+      margin: '-28px',
+      height: 'calc(100vh)',
+      background: '#eef3f8',
+      position: 'relative',
+      overflow: 'hidden',
+    }}>
+      {isLoading ? (
+        <div style={{
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: '#0f172a',
+          color: '#fff',
+          gap: '16px',
+        }}>
+          <div className="animate-spin" style={{
+            width: '48px',
+            height: '48px',
+            border: '4px solid rgba(255,255,255,0.15)',
+            borderTopColor: '#ff6b2c',
+            borderRadius: '50%',
+          }} />
+          <div style={{ fontWeight: 800, fontSize: '0.85rem', letterSpacing: '0.5px' }}>
+            MEMUAT PETA BENGKEL...
           </div>
-        ) : (
-          <MapContainer 
-            center={DEFAULT_CENTER} 
-            zoom={12} 
-            style={{ height: '100%', width: '100%', zIndex: 1 }}
-            zoomControl={true}
-          >
-            <TileLayer
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            />
-            
-            <RecenterButton center={DEFAULT_CENTER} />
-            
-            {validMitras.map(mitra => (
-              <Marker 
-                key={mitra.id} 
-                position={[Number(mitra.latitude), Number(mitra.longitude)]}
-                icon={customIcon}
-              >
-                <Popup maxWidth={300}>
-                  <div style={{ padding: '0', minWidth: '240px', overflow: 'hidden' }}>
-                    {/* Shop Image in Popup */}
-                    <div style={{ height: '100px', width: '100%', background: '#eee', borderBottom: '1px solid #eee' }}>
-                      <img 
-                        src={getImageUrl(mitra.imageUrl, 'WORKSHOP')} 
-                        alt={mitra.name}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      />
+        </div>
+      ) : (
+        <MapContainer
+          center={DEFAULT_CENTER}
+          zoom={12}
+          style={{ height: '100%', width: '100%', zIndex: 0 }}
+          zoomControl={true}
+        >
+          <TileLayer
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          />
+          
+          <RecenterButton center={DEFAULT_CENTER} />
+          
+          <FlyToUser position={userLocation} />
+          <LocateMeButton onLocate={handleLocateMe} isLocating={isLocating} />
+          
+          {/* User Location Marker */}
+          {userLocation && (
+            <Marker
+              position={userLocation}
+              icon={userLocationIcon}
+            >
+              <Popup>
+                <div style={{ fontWeight: 700, fontSize: '0.8rem', color: '#3b82f6' }}>
+                  📍 Lokasi Anda
+                </div>
+              </Popup>
+            </Marker>
+          )}
+          
+          {validMitras.map(mitra => (
+            <Marker
+              key={mitra.id}
+              position={[Number(mitra.latitude), Number(mitra.longitude)]}
+              icon={customIcon}
+            >
+              <Popup maxWidth={300}>
+                <div style={{ padding: '0', minWidth: '240px', overflow: 'hidden' }}>
+                  {/* Shop Image in Popup */}
+                  <div style={{ height: '100px', width: '100%', background: '#eee', borderBottom: '1px solid #eee' }}>
+                    <img
+                      src={getImageUrl(mitra.imageUrl, 'WORKSHOP')}
+                      alt={mitra.name}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                  </div>
+                  
+                  <div style={{ padding: '12px' }}>
+                    <div style={{ fontWeight: 900, fontSize: '0.9rem', color: '#000', marginBottom: '4px', textTransform: 'uppercase', lineHeight: '1.2' }}>
+                      {mitra.name}
                     </div>
                     
-                    <div style={{ padding: '12px' }}>
-                      <div style={{ fontWeight: 900, fontSize: '0.9rem', color: '#000', marginBottom: '4px', textTransform: 'uppercase', lineHeight: '1.2' }}>
-                        {mitra.name}
-                      </div>
-                      
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', fontWeight: 900, marginBottom: '8px' }}>
-                        <Star size={12} fill="#ff5e00" color="#ff5e00" /> 5.0 
-                        <span style={{ color: '#888', fontWeight: 500, marginLeft: '4px' }}>(120 Ulasan)</span>
-                      </div>
-
-                      <div style={{ 
-                        fontSize: '0.7rem', 
-                        color: '#444', 
-                        marginBottom: '12px', 
-                        borderTop: '1px solid #eee', 
-                        paddingTop: '8px',
-                        display: 'flex',
-                        gap: '6px'
-                      }}>
-                        <MapPin size={12} style={{ flexShrink: 0 }} />
-                        <span>{mitra.address}</span>
-                      </div>
-
-                      <button 
-                        className="btn btn-primary btn-full" 
-                        style={{ padding: '8px', fontSize: '0.7rem', height: 'auto' }}
-                        onClick={() => navigate(`/customer/shop/${mitra.id}`)}
-                      >
-                        LIHAT BENGKEL <ChevronRight size={14} />
-                      </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', fontWeight: 900, marginBottom: '8px' }}>
+                      <Star size={12} fill="#ff5e00" color="#ff5e00" /> 5.0
+                      <span style={{ color: '#888', fontWeight: 500, marginLeft: '4px' }}>(120 Ulasan)</span>
                     </div>
+
+                    <div style={{
+                      fontSize: '0.7rem',
+                      color: '#444',
+                      marginBottom: '12px',
+                      borderTop: '1px solid #eee',
+                      paddingTop: '8px',
+                      display: 'flex',
+                      gap: '6px'
+                    }}>
+                      <MapPin size={12} style={{ flexShrink: 0 }} />
+                      <span>{mitra.address}</span>
+                    </div>
+
+                    <button
+                      className="btn btn-primary btn-full"
+                      style={{ padding: '8px', fontSize: '0.7rem', height: 'auto' }}
+                      onClick={() => navigate(`/customer/shop/${mitra.id}`)}
+                    >
+                      LIHAT BENGKEL <ChevronRight size={14} />
+                    </button>
                   </div>
-                </Popup>
-              </Marker>
-            ))}
-          </MapContainer>
-        )}
-        
-        {/* Legend/Stats Overlay */}
-        <div style={{ 
-          position: 'absolute', 
-          bottom: '20px', 
-          right: '20px', 
-          zIndex: 1000, 
-          background: '#000', 
-          color: '#fff',
-          padding: '10px 16px', 
-          border: 'none',
+                </div>
+              </Popup>
+            </Marker>
+          ))}
+        </MapContainer>
+      )}
+
+      {/* --- OVERLAYS (positioned above the map) --- */}
+      
+      {/* Back Button - Top Left */}
+      <button
+        onClick={() => navigate('/customer/bengkel')}
+        style={{
+          position: 'absolute',
+          top: '16px',
+          left: '16px',
+          zIndex: 1000,
           display: 'flex',
           alignItems: 'center',
-          gap: '12px',
-          boxShadow: '4px 4px 0px rgba(0,0,0,0.2)'
-        }}>
-           <Store size={18} />
-           <div style={{ borderLeft: '1px solid #444', paddingLeft: '12px' }}>
-              <div style={{ fontWeight: 900, fontSize: '0.9rem', lineHeight: 1 }}>{validMitras.length}</div>
-              <div style={{ fontSize: '0.55rem', fontWeight: 700, textTransform: 'uppercase', opacity: 0.7 }}>UNIT BENGKEL</div>
-           </div>
+          gap: '6px',
+          padding: '10px 16px',
+          background: 'rgba(255, 255, 255, 0.95)',
+          border: '1px solid rgba(0, 0, 0, 0.08)',
+          borderRadius: '12px',
+          color: '#0f172a',
+          fontSize: '0.8rem',
+          fontWeight: 700,
+          cursor: 'pointer',
+          boxShadow: '0 4px 16px rgba(0,0,0,0.1)',
+          backdropFilter: 'blur(12px)',
+          transition: 'all 0.2s ease',
+        }}
+        title="Kembali ke daftar bengkel"
+      >
+        <ArrowLeft size={16} />
+        Kembali
+      </button>
+
+      {/* Stats Badge - Top Right */}
+      <div style={{
+        position: 'absolute',
+        top: '16px',
+        right: '16px',
+        zIndex: 1000,
+        display: 'flex',
+        alignItems: 'center',
+        gap: '10px',
+        padding: '10px 16px',
+        background: 'rgba(15, 23, 42, 0.88)',
+        borderRadius: '12px',
+        color: '#fff',
+        boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
+        backdropFilter: 'blur(12px)',
+      }}>
+        <Store size={16} />
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div style={{ fontWeight: 900, fontSize: '0.85rem', lineHeight: 1 }}>{validMitras.length}</div>
+          <div style={{ fontSize: '0.55rem', fontWeight: 700, opacity: 0.7, whiteSpace: 'nowrap' }}>BENGKEL AKTIF</div>
         </div>
       </div>
     </div>

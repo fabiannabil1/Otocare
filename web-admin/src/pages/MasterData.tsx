@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
+import type { FormEvent } from 'react';
 import axios from 'axios';
-import { Plus, Edit2, Trash2, Tag, Wrench, Search } from 'lucide-react';
+import { Plus, Edit2, Trash2 } from 'lucide-react';
 
 const MasterData = () => {
   const [items, setItems] = useState<any[]>([]);
@@ -29,7 +30,7 @@ const MasterData = () => {
     fetchItems();
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const data = { name, type, price: parseFloat(price), description };
     try {
@@ -75,7 +76,7 @@ const MasterData = () => {
 
   return (
     <div className="animate-fade-in">
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex justify-between items-center mb-6 gap-4">
         <div>
           <h2>Master Data Katalog (HET)</h2>
           <p>Kelola harga eceran tertinggi untuk jasa dan suku cadang secara global.</p>
@@ -86,7 +87,8 @@ const MasterData = () => {
       </div>
 
       <div className="glass-panel">
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <div className="table-scroll">
+        <table style={{ width: '100%', minWidth: '760px', borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--glass-border)', color: 'var(--text-secondary)' }}>
               <th style={{ padding: '16px' }}>Nama Item</th>
@@ -97,7 +99,13 @@ const MasterData = () => {
             </tr>
           </thead>
           <tbody>
-            {items.map(item => (
+            {isLoading ? (
+              <tr>
+                <td colSpan={5} style={{ padding: '28px', textAlign: 'center', color: 'var(--text-muted)', fontWeight: 800 }}>
+                  Memuat data katalog...
+                </td>
+              </tr>
+            ) : items.map(item => (
               <tr key={item.id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
                 <td style={{ padding: '16px' }}>
                    <div style={{ fontWeight: 600 }}>{item.name}</div>
@@ -124,6 +132,7 @@ const MasterData = () => {
             ))}
           </tbody>
         </table>
+        </div>
       </div>
 
       {/* Modal CRUD */}

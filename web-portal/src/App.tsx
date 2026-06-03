@@ -1,5 +1,6 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
+import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import RegisterMitra from './pages/RegisterMitra';
@@ -42,15 +43,15 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/register-mitra" element={<RegisterMitra />} />
           
           <Route path="/customer" element={<CustomerLayout />}>
-            <Route index element={<ExploreMitra />} />
+            <Route index element={<CustomerDashboard />} />
+            <Route path="bengkel" element={<ExploreMitra />} />
             <Route path="map" element={<MapExplore />} />
-            <Route path="dashboard" element={<CustomerDashboard />} />
             <Route path="garasi" element={<Garasi />} />
             <Route path="booking/:mitraId" element={<Booking />} />
             <Route path="shop/:mitraId" element={<ShopDetail />} />

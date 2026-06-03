@@ -1,7 +1,6 @@
-import React from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Home, Car, PenTool, Clock, LogOut, Map, User } from 'lucide-react';
+import { Home, Car, PenTool, Clock, LogOut, Map, User, Wrench, Search } from 'lucide-react';
 
 const CustomerLayout = () => {
   const { user, logout } = useAuth();
@@ -14,57 +13,34 @@ const CustomerLayout = () => {
   };
 
   const menuItems = [
-    { path: '/customer', icon: <Home size={18} />, label: 'EXPLORE BENGKEL' },
-    { path: '/customer/map', icon: <Map size={18} />, label: 'PETA BENGKEL' },
-    { path: '/customer/dashboard', icon: <Clock size={18} />, label: 'DASHBOARD SERVIS' },
-    { path: '/customer/garasi', icon: <Car size={18} />, label: 'GARASI SAYA' },
-    { path: '/customer/riwayat', icon: <PenTool size={18} />, label: 'TRACKING SERVIS' },
-    { path: '/customer/profile', icon: <User size={18} />, label: 'PROFIL SAYA' },
+    { path: '/customer', icon: <Car size={18} />, label: 'Kendaraan Saya' },
+    { path: '/customer/bengkel', icon: <Search size={18} />, label: 'Cari Bengkel' },
+    { path: '/customer/map', icon: <Map size={18} />, label: 'Peta Bengkel' },
+    { path: '/customer/riwayat', icon: <Clock size={18} />, label: 'Riwayat Servis' },
+    { path: '/customer/profile', icon: <User size={18} />, label: 'Profil Saya' },
   ];
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg-primary)' }}>
-      {/* Sidebar - Industrial Catalog Sidebar */}
-      <div style={{ 
-        width: '240px', 
-        background: 'var(--brand-charcoal)',
-        borderRight: '2px solid #000',
-        display: 'flex',
-        flexDirection: 'column',
-        padding: '24px 0',
-        color: '#fff'
-      }}>
-        <div className="mb-4 px-4" style={{ padding: '0 24px' }}>
-          <div className="flex items-center gap-2 mb-2">
-            <div style={{ width: '24px', height: '24px', background: 'var(--brand-primary)', borderRadius: '0' }}></div>
-            <h2 className="mb-0" style={{ fontSize: '1.25rem', color: '#fff', border: 'none', padding: 0 }}>OTTOCARE</h2>
-          </div>
-          <div style={{ fontSize: '0.7rem', color: 'var(--brand-primary)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.15em' }}>
-            CUSTOMER PORTAL
+    <div className="app-shell shell-customer">
+      <aside className="app-sidebar">
+        <div className="app-sidebar-brand">
+          <span className="app-sidebar-mark">
+            <Wrench size={20} />
+          </span>
+          <div>
+            <h2 className="app-sidebar-title">Ottocare</h2>
+            <div className="app-sidebar-kicker">Customer Portal</div>
           </div>
         </div>
 
-        <nav style={{ flex: 1, marginTop: '24px', display: 'flex', flexDirection: 'column', gap: '0' }}>
+        <nav className="app-nav">
           {menuItems.map((item) => {
             const isActive = location.pathname === item.path;
             return (
               <Link 
                 key={item.path} 
                 to={item.path}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  padding: '12px 24px',
-                  textDecoration: 'none',
-                  color: isActive ? '#000' : '#ccc',
-                  background: isActive ? 'var(--brand-primary)' : 'transparent',
-                  fontWeight: 800,
-                  fontSize: '0.75rem',
-                  letterSpacing: '0.05em',
-                  borderBottom: '1px solid rgba(255,255,255,0.05)',
-                  transition: 'none'
-                }}
+                className={`app-nav-link ${isActive ? 'active' : ''}`}
               >
                 {item.icon}
                 {item.label}
@@ -73,55 +49,31 @@ const CustomerLayout = () => {
           })}
         </nav>
 
-        <div style={{ padding: '16px', marginTop: 'auto' }}>
-          <div className="mb-4 px-3 py-2" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)' }}>
-             <div style={{ fontSize: '0.65rem', color: '#888', textTransform: 'uppercase', fontWeight: 800 }}>USER</div>
-             <div style={{ fontWeight: 800, fontSize: '0.85rem', color: '#fff' }}>{user?.name}</div>
+        <div className="app-sidebar-footer">
+          <div className="app-user-card">
+             <div className="app-user-role">User</div>
+             <div className="app-user-name">{user?.name}</div>
           </div>
           <button 
             onClick={handleLogout}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '12px',
-              width: '100%',
-              padding: '10px 16px',
-              border: '1px solid var(--danger)',
-              background: 'transparent',
-              color: 'var(--danger)',
-              cursor: 'pointer',
-              fontWeight: 800,
-              fontSize: '0.75rem',
-              textTransform: 'uppercase'
-            }}
+            className="app-logout"
           >
             <LogOut size={18} />
             Logout
           </button>
         </div>
-      </div>
+      </aside>
 
-      {/* Main Content Area */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100vh', background: 'var(--bg-primary)', overflow: 'hidden' }}>
-        <header style={{ 
-          height: '60px', 
-          borderBottom: '2px solid #000', 
-          display: 'flex', 
-          alignItems: 'center', 
-          padding: '0 24px',
-          background: '#fff',
-          flexShrink: 0
-        }}>
-          <span style={{ fontWeight: 800, fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
+      <main className="app-main">
+        {/* <header className="app-topbar">
+          <span className="app-topbar-title">
             {menuItems.find(m => m.path === location.pathname)?.label || 'OTTOCARE'}
           </span>
-        </header>
-        <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
-          <div style={{ width: '100%', height: '100%' }}>
-            <Outlet />
-          </div>
+        </header> */}
+        <div className="app-content">
+          <Outlet />
         </div>
-      </div>
+      </main>
     </div>
   );
 };

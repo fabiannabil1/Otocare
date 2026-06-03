@@ -1,26 +1,51 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { User, Phone, MapPin, Save, Calendar } from 'lucide-react';
+import { User, Phone, MapPin, Save, Calendar, Plus, Trash2, Star, Edit3, X, Check, ChevronLeft, Camera, Mail } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
+interface Address {
+  id: string;
+  label: string;
+  address: string;
+  latitude: number | null;
+  longitude: number | null;
+  isDefault: boolean;
+}
+
 const CustomerProfile = () => {
+  const navigate = useNavigate();
   const { user: authUser, login } = useAuth();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isUpdating, setIsUpdating] = useState(false);
-  
-  // Form State
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+
+  // Profile Form State
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [address, setAddress] = useState('');
+  const [email, setEmail] = useState('');
+  const [bio, setBio] = useState('');
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [createdAt, setCreatedAt] = useState('');
+
+  // Address State
+  const [addresses, setAddresses] = useState<Address[]>([]);
+  const [showAddAddress, setShowAddAddress] = useState(false);
+  const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
+  const [addrLabel, setAddrLabel] = useState('');
+  const [addrDetail, setAddrDetail] = useState('');
+  const [addrError, setAddrError] = useState('');
 
   const fetchProfile = async () => {
     try {
       const res = await axios.get('/user/profile');
       const data = res.data.data;
-      setName(data.name);
-      setPhone(data.phone);
-      setAddress(data.address || '');
+      setName(data.name || '');
+      setPhone(data.phone || '');
+      setEmail(data.email || '');
+      setBio(data.bio || '');
+      setImageUrl(data.imageUrl || null);
       setCreatedAt(data.createdAt);
     } catch (err) {
       console.error('Failed to fetch profile', err);
@@ -29,23 +54,59 @@ const CustomerProfile = () => {
     }
   };
 
+  const fetchAddresses = async () => {
+    try {
+      const res = await axios.get('/user/addresses');
+      setAddresses(res.data.data);
+    } catch (err) {
+      console.error('Failed to fetch addresses', err);
+    }
+  };
+
   useEffect(() => {
     fetchProfile();
+    fetchAddresses();
   }, []);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploadingPhoto(true);
+    try {
+      const formData = new FormData();
+      formData.append('photo', file);
+      const res = await axios.post('/user/profile/photo', formData);
+      const newImageUrl = res.data.data.imageUrl;
+      setImageUrl(newImageUrl);
+
+      // Update auth context
+      if (authUser) {
+        login({ ...authUser, imageUrl: newImageUrl }, localStorage.getItem('ottocare_token') || '');
+      }
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Gagal mengupload foto');
+    } finally {
+      setIsUploadingPhoto(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsUpdating(true);
-    
+
     try {
-      const res = await axios.patch('/user/profile', { name, phone, address });
+      const res = await axios.patch('/user/profile', { name, phone, email, bio });
       const updatedUser = res.data.data;
-      
-      // Update local storage via AuthContext
+
       if (authUser) {
-        login({ ...authUser, name: updatedUser.name, phone: updatedUser.phone }, localStorage.getItem('ottocare_token') || '');
+        login(
+          { ...authUser, name: updatedUser.name, phone: updatedUser.phone, imageUrl: updatedUser.imageUrl },
+          localStorage.getItem('ottocare_token') || ''
+        );
       }
-      
+
       alert('Profil berhasil diperbarui!');
     } catch (err: any) {
       alert(err.response?.data?.error || 'Gagal memperbarui profil');
@@ -54,72 +115,434 @@ const CustomerProfile = () => {
     }
   };
 
+  // Address handlers
+  const handleAddAddress = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAddrError('');
+    try {
+      await axios.post('/user/addresses', { label: addrLabel, address: addrDetail });
+      setShowAddAddress(false);
+      setAddrLabel('');
+      setAddrDetail('');
+      fetchAddresses();
+    } catch (err: any) {
+      setAddrError(err.response?.data?.error || 'Gagal menambahkan alamat');
+    }
+  };
+
+  const handleUpdateAddress = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAddrError('');
+    try {
+      await axios.patch(`/user/addresses/${editingAddressId}`, { label: addrLabel, address: addrDetail });
+      setEditingAddressId(null);
+      setAddrLabel('');
+      setAddrDetail('');
+      fetchAddresses();
+    } catch (err: any) {
+      setAddrError(err.response?.data?.error || 'Gagal memperbarui alamat');
+    }
+  };
+
+  const handleDeleteAddress = async (id: string) => {
+    if (!confirm('Hapus alamat ini?')) return;
+    try {
+      await axios.delete(`/user/addresses/${id}`);
+      fetchAddresses();
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Gagal menghapus alamat');
+    }
+  };
+
+  const handleSetDefault = async (id: string) => {
+    try {
+      await axios.patch(`/user/addresses/${id}/default`);
+      fetchAddresses();
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Gagal mengubah alamat default');
+    }
+  };
+
+  const startEditAddress = (addr: Address) => {
+    setEditingAddressId(addr.id);
+    setAddrLabel(addr.label);
+    setAddrDetail(addr.address);
+    setShowAddAddress(false);
+  };
+
+  const cancelForm = () => {
+    setShowAddAddress(false);
+    setEditingAddressId(null);
+    setAddrLabel('');
+    setAddrDetail('');
+    setAddrError('');
+  };
+
+  // Helper: build full image URL for display
+  const getDisplayImageUrl = (url: string | null) => {
+    if (!url) return null;
+    if (url.startsWith('http')) return url;
+    return url; // The backend returns '/uploads/filename.png' which the dev proxy handles
+  };
+
   if (isLoading) {
-    return <div style={{ fontWeight: 800, padding: '20px', textAlign: 'center' }}>MEMUAT DATA PROFIL...</div>;
+    return <div style={{ fontWeight: 800, padding: '20px', textAlign: 'center' }}>Memuat data profil...</div>;
   }
 
   return (
-    <div className="animate-fade-in">
-      <div className="mb-6">
-        <h1 style={{ borderBottom: '3px solid #000', margin: 0, paddingBottom: '10px' }}>PROFIL SAYA</h1>
-        <p style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', marginTop: '8px' }}>
-          Kelola informasi akun dan alamat pengiriman Anda
-        </p>
-      </div>
+    <div className="dashboard-page" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      {/* Premium Profile Header Card */}
+      <div style={{
+        background: 'linear-gradient(135deg, #172033, #0b0f19)',
+        borderRadius: '24px',
+        padding: '24px 20px 32px',
+        color: '#fff',
+        boxShadow: 'var(--shadow-lg)',
+        position: 'relative',
+        overflow: 'hidden'
+      }}>
+        {/* Glow decoration */}
+        <div style={{
+          position: 'absolute',
+          top: '-50px',
+          right: '-50px',
+          width: '180px',
+          height: '180px',
+          borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(255, 107, 44, 0.15) 0%, rgba(255, 107, 44, 0) 70%)',
+          pointerEvents: 'none'
+        }} />
 
-      <div className="card" style={{ border: '2px solid #000', padding: '32px', maxWidth: '800px' }}>
-        <form onSubmit={handleUpdateProfile} className="flex flex-col gap-8">
-          
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '32px' }}>
-            <div className="input-group">
-              <label><User size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> NAMA LENGKAP</label>
-              <input 
-                type="text" className="input-field" 
-                value={name} onChange={(e) => setName(e.target.value)} 
-                style={{ fontWeight: 700 }} required
-              />
-            </div>
+        {/* Top Navbar Row — ONLY back button, NO MoreVertical */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
+          <button
+            onClick={() => navigate('/customer')}
+            style={{
+              width: '40px',
+              height: '40px',
+              borderRadius: '12px',
+              background: 'rgba(255, 255, 255, 0.08)',
+              border: 'none',
+              color: '#fff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              transition: 'all 0.2s'
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.15)'}
+            onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'}
+          >
+            <ChevronLeft size={20} />
+          </button>
 
-            <div className="input-group">
-              <label><Phone size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> NOMOR WHATSAPP</label>
-              <input 
-                type="text" className="input-field" 
-                value={phone} onChange={(e) => setPhone(e.target.value)} 
-                style={{ fontWeight: 700 }} required
+          <span style={{ fontSize: '1.05rem', fontWeight: 800, letterSpacing: '0.3px', textTransform: 'none' }}>
+            My Profile
+          </span>
+
+          {/* Placeholder to keep the title centered */}
+          <div style={{ width: '40px' }} />
+        </div>
+
+        {/* Avatar and Name — with clickable upload */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px' }}>
+          <div
+            onClick={() => fileInputRef.current?.click()}
+            style={{
+              position: 'relative',
+              width: '110px',
+              height: '110px',
+              borderRadius: '50%',
+              border: '4px solid #0099ff',
+              padding: '3px',
+              background: 'rgba(255, 255, 255, 0.1)',
+              boxShadow: '0 8px 24px rgba(0, 153, 255, 0.25)',
+              cursor: 'pointer',
+              transition: 'all 0.2s ease',
+              overflow: 'hidden'
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.05)'}
+            onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+          >
+            {isUploadingPhoto ? (
+              <div style={{
+                width: '100%', height: '100%', borderRadius: '50%',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                background: 'rgba(0,0,0,0.5)',
+              }}>
+                <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#fff' }}>Uploading...</span>
+              </div>
+            ) : imageUrl ? (
+              <img
+                src={getDisplayImageUrl(imageUrl)!}
+                alt="Profile"
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  borderRadius: '50%',
+                  objectFit: 'cover'
+                }}
               />
-            </div>
+            ) : (
+              <div style={{
+                width: '100%', height: '100%', borderRadius: '50%',
+                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                background: 'rgba(255,255,255,0.08)',
+                gap: '4px'
+              }}>
+                <Camera size={28} color="#94a3b8" />
+                <span style={{ fontSize: '0.55rem', fontWeight: 700, color: '#94a3b8' }}>TAP TO UPLOAD</span>
+              </div>
+            )}
+
+            {/* Camera badge overlay when photo exists */}
+            {imageUrl && !isUploadingPhoto && (
+              <div style={{
+                position: 'absolute', bottom: '2px', right: '2px',
+                width: '32px', height: '32px', borderRadius: '50%',
+                background: '#0099ff',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.3)'
+              }}>
+                <Camera size={14} color="#fff" />
+              </div>
+            )}
           </div>
 
-          <div className="input-group">
-            <label><MapPin size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> ALAMAT DEFAULT</label>
-            <textarea 
-              className="input-field" 
-              value={address} onChange={(e) => setAddress(e.target.value)}
-              placeholder="Contoh: Perumahan Indah Blok A1 No. 5, Jakarta Selatan"
-              style={{ minHeight: '100px', fontWeight: 600 }}
-            />
-            <p style={{ fontSize: '0.65rem', color: '#666', marginTop: '8px' }}>
-              * Alamat ini akan otomatis terisi saat Anda melakukan booking servis.
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            style={{ display: 'none' }}
+            onChange={handlePhotoUpload}
+          />
+
+          <div style={{ textAlign: 'center' }}>
+            <h1 style={{
+              fontSize: '1.45rem',
+              fontWeight: 800,
+              color: '#ffffff',
+              margin: '0 0 4px 0',
+              letterSpacing: '-0.3px'
+            }}>
+              {name || 'User'}
+            </h1>
+            <p style={{
+              fontSize: '0.82rem',
+              color: '#94a3b8',
+              margin: 0,
+              fontWeight: 600
+            }}>
+              Customer Portal • Ottocare
             </p>
           </div>
+        </div>
+      </div>
 
-          <div style={{ background: '#f4f4f4', padding: '16px', border: '1px solid #ddd', display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <Calendar size={18} color="#888" />
-            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#888' }}>
-              BERGABUNG SEJAK: {new Date(createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase()}
+      {/* Profile Card — expanded fields */}
+      <section className="soft-card soft-card-pad" style={{ marginTop: 0 }}>
+        <h2 style={{ margin: '0 0 4px', fontSize: '1.15rem' }}>Informasi Akun</h2>
+        <p style={{ margin: '0 0 20px', fontSize: '0.85rem' }}>Kelola data diri Anda dengan lengkap.</p>
+
+        <form onSubmit={handleUpdateProfile} className="flex flex-col gap-4">
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+            <div className="input-group" style={{ marginBottom: 0 }}>
+              <label><User size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> Nama Lengkap</label>
+              <input type="text" className="input-field" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Nama lengkap Anda" />
+            </div>
+            <div className="input-group" style={{ marginBottom: 0 }}>
+              <label><Phone size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> Nomor WhatsApp</label>
+              <input type="text" className="input-field" value={phone} onChange={(e) => setPhone(e.target.value)} required placeholder="08xxxxxxxxxx" />
             </div>
           </div>
 
-          <div className="pt-4" style={{ borderTop: '2px solid #eee' }}>
-            <button 
-              type="submit" className="btn btn-primary btn-full" 
-              disabled={isUpdating} style={{ padding: '16px' }}
-            >
-              {isUpdating ? 'MEMPERBARUI...' : <><Save size={20} /> SIMPAN PERUBAHAN PROFIL</>}
-            </button>
+          <div className="input-group" style={{ marginBottom: 0 }}>
+            <label><Mail size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> Email</label>
+            <input type="email" className="input-field" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@example.com" />
           </div>
+
+          <div className="input-group" style={{ marginBottom: 0 }}>
+            <label><Edit3 size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> Bio Singkat</label>
+            <textarea
+              className="input-field"
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              placeholder="Ceritakan sedikit tentang kendaraan atau kebutuhan servis Anda..."
+              style={{ minHeight: '80px', resize: 'vertical' }}
+            />
+          </div>
+
+          <div style={{ background: 'var(--bg-tertiary)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <Calendar size={16} color="var(--text-muted)" />
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+              Bergabung sejak {new Date(createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}
+            </span>
+          </div>
+
+          <button type="submit" className="btn btn-primary" disabled={isUpdating} style={{ alignSelf: 'flex-start' }}>
+            {isUpdating ? 'Memperbarui...' : <><Save size={16} /> Simpan Profil</>}
+          </button>
         </form>
-      </div>
+      </section>
+
+      {/* Address Management — keep existing, unchanged */}
+      <section className="soft-card soft-card-pad">
+        <div className="flex justify-between items-center" style={{ marginBottom: '16px' }}>
+          <div>
+            <h2 style={{ margin: '0 0 4px' }}>
+              <MapPin size={20} style={{ verticalAlign: 'middle', marginRight: '8px' }} />
+              Alamat Tersimpan
+            </h2>
+            <p style={{ margin: 0 }}>Kelola alamat penjemputan untuk mempercepat booking servis.</p>
+          </div>
+          {!showAddAddress && !editingAddressId && (
+            <button className="btn btn-primary" onClick={() => { setShowAddAddress(true); setAddrLabel(''); setAddrDetail(''); }}>
+              <Plus size={16} /> Tambah Alamat
+            </button>
+          )}
+        </div>
+
+        {(showAddAddress || editingAddressId) && (
+          <div style={{
+            padding: '20px', marginBottom: '16px',
+            background: '#FFFBF5', border: '1px solid #FED7AA',
+            borderRadius: 'var(--radius-md)',
+          }}>
+            <h3 style={{ margin: '0 0 12px', fontSize: '0.95rem' }}>
+              {editingAddressId ? 'Edit Alamat' : 'Tambah Alamat Baru'}
+            </h3>
+            {addrError && (
+              <div className="mb-3 p-3" style={{ background: '#ffebee', color: 'var(--danger)', fontSize: '0.82rem', fontWeight: 700, borderRadius: 'var(--radius-sm)' }}>
+                {addrError}
+              </div>
+            )}
+            <form onSubmit={editingAddressId ? handleUpdateAddress : handleAddAddress} className="flex flex-col gap-3">
+              <div className="input-group" style={{ marginBottom: 0 }}>
+                <label>Label Alamat</label>
+                <div className="flex gap-2" style={{ flexWrap: 'wrap' }}>
+                  {['Kos', 'Rumah', 'Kantor', 'Kampus'].map(preset => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setAddrLabel(preset)}
+                      className="btn"
+                      style={{
+                        padding: '6px 14px', fontSize: '0.78rem', minHeight: '32px',
+                        background: addrLabel === preset ? 'var(--brand-primary)' : '#fff',
+                        color: addrLabel === preset ? '#fff' : 'var(--text-primary)',
+                        borderColor: addrLabel === preset ? 'var(--brand-primary)' : 'var(--border-color)',
+                      }}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                  <input
+                    type="text" className="input-field" placeholder="Atau ketik sendiri..."
+                    value={addrLabel} onChange={(e) => setAddrLabel(e.target.value)}
+                    style={{ flex: 1, minWidth: '150px', minHeight: '32px', padding: '6px 10px' }}
+                    required
+                  />
+                </div>
+              </div>
+              <div className="input-group" style={{ marginBottom: 0 }}>
+                <label>Alamat Lengkap</label>
+                <textarea
+                  className="input-field" placeholder="Nama jalan, nomor rumah, RT/RW, patokan..."
+                  value={addrDetail} onChange={(e) => setAddrDetail(e.target.value)}
+                  style={{ minHeight: '80px' }} required
+                />
+              </div>
+              <div className="flex gap-2">
+                <button type="submit" className="btn btn-primary">
+                  <Check size={14} /> {editingAddressId ? 'Simpan Perubahan' : 'Simpan Alamat'}
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={cancelForm}>
+                  <X size={14} /> Batal
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {addresses.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '40px 20px' }}>
+            <MapPin size={40} color="var(--text-muted)" style={{ margin: '0 auto 12px' }} />
+            <p style={{ fontWeight: 700, color: 'var(--text-muted)' }}>Belum ada alamat tersimpan.</p>
+            {!showAddAddress && (
+              <button className="btn btn-secondary" onClick={() => setShowAddAddress(true)}>
+                <Plus size={14} /> Tambah Alamat Pertama
+              </button>
+            )}
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gap: '10px' }}>
+            {addresses.map(addr => (
+              <div
+                key={addr.id}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '16px',
+                  padding: '16px', borderRadius: 'var(--radius-md)',
+                  border: addr.isDefault ? '2px solid var(--brand-primary)' : '1px solid var(--border-color)',
+                  background: addr.isDefault ? 'rgba(255, 107, 44, 0.04)' : '#fff',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <div style={{
+                  width: 44, height: 44, flexShrink: 0,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  background: addr.isDefault ? 'var(--brand-glow)' : 'var(--bg-tertiary)',
+                  borderRadius: 'var(--radius-sm)',
+                }}>
+                  <MapPin size={20} color={addr.isDefault ? 'var(--brand-primary)' : 'var(--text-muted)'} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="flex items-center gap-2" style={{ marginBottom: '2px' }}>
+                    <span style={{ fontWeight: 800, fontSize: '0.9rem' }}>{addr.label}</span>
+                    {addr.isDefault && (
+                      <span style={{
+                        display: 'inline-flex', alignItems: 'center', gap: '4px',
+                        padding: '2px 8px', fontSize: '0.65rem', fontWeight: 800,
+                        color: 'var(--brand-primary)', background: 'var(--brand-glow)',
+                        borderRadius: '99px',
+                      }}>
+                        <Star size={10} /> DEFAULT
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                    {addr.address}
+                  </div>
+                </div>
+                <div className="flex gap-1" style={{ flexShrink: 0 }}>
+                  {!addr.isDefault && (
+                    <button
+                      className="btn" title="Jadikan Default"
+                      onClick={() => handleSetDefault(addr.id)}
+                      style={{ padding: '6px 10px', minHeight: '32px', fontSize: '0.72rem', color: 'var(--brand-primary)' }}
+                    >
+                      <Star size={14} />
+                    </button>
+                  )}
+                  <button
+                    className="btn" title="Edit"
+                    onClick={() => startEditAddress(addr)}
+                    style={{ padding: '6px 10px', minHeight: '32px', fontSize: '0.72rem' }}
+                  >
+                    <Edit3 size={14} />
+                  </button>
+                  <button
+                    className="btn" title="Hapus"
+                    onClick={() => handleDeleteAddress(addr.id)}
+                    style={{ padding: '6px 10px', minHeight: '32px', fontSize: '0.72rem', color: 'var(--danger)' }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 };

@@ -19,10 +19,12 @@ declare global {
   }
 }
 
+import prisma from '../lib/prisma';
+
 /**
  * Middleware: Verifikasi JWT Token
  */
-export const authenticate = (req: Request, res: Response, next: NextFunction): void => {
+export const authenticate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -33,6 +35,18 @@ export const authenticate = (req: Request, res: Response, next: NextFunction): v
   try {
     const token = authHeader.split(' ')[1];
     const decoded = jwt.verify(token, JWT_SECRET) as AuthPayload;
+    
+    // Validasi apakah user masih ada di database
+    const userExists = await prisma.user.findUnique({
+      where: { id: decoded.id },
+      select: { id: true }
+    });
+
+    if (!userExists) {
+      res.status(401).json({ error: 'User tidak ditemukan. Silakan login kembali.' });
+      return;
+    }
+
     req.user = decoded;
     next();
   } catch (error) {

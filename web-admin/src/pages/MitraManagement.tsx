@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Store, User, MapPin, Check, X, Search } from 'lucide-react';
 
@@ -40,12 +40,12 @@ const MitraManagement = () => {
 
   return (
     <div className="animate-fade-in">
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex justify-between items-center mb-6 gap-4">
         <div>
           <h2>Manajemen Mitra Bengkel</h2>
           <p>Verifikasi pendaftar baru dan kelola status bengkel aktif.</p>
         </div>
-        <div className="relative" style={{ width: '300px' }}>
+        <div className="relative" style={{ width: 'min(100%, 320px)' }}>
           <Search size={18} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
           <input 
             type="text" className="input-field" placeholder="Cari bengkel atau pemilik..." 
@@ -55,6 +55,11 @@ const MitraManagement = () => {
         </div>
       </div>
 
+      {isLoading ? (
+        <div className="glass-panel text-center" style={{ fontWeight: 800 }}>
+          Memuat data mitra...
+        </div>
+      ) : (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '20px' }}>
         {filteredMitra.map(mitra => (
           <div key={mitra.id} className="glass-panel" style={{ borderTop: `4px solid ${mitra.status === 'ACTIVE' ? 'var(--success)' : 'var(--warning)'}` }}>
@@ -89,7 +94,7 @@ const MitraManagement = () => {
               </div>
             )}
 
-            <div className="flex gap-2">
+            <div className="flex gap-2" style={{ flexWrap: 'wrap' }}>
               {mitra.status === 'INACTIVE' ? (
                 <button 
                   className="btn btn-primary flex-1" 
@@ -111,6 +116,7 @@ const MitraManagement = () => {
           </div>
         ))}
       </div>
+      )}
     </div>
   );
 };
