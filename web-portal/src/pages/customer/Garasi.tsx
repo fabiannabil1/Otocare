@@ -19,13 +19,27 @@ const Garasi = () => {
   const [brand, setBrand] = useState('');
   const [model, setModel] = useState('');
   const [error, setError] = useState('');
+  const [fetchError, setFetchError] = useState('');
 
   const fetchVehicles = async () => {
     try {
+      setFetchError('');
       const res = await axios.get('/user/vehicles');
-      setVehicles(res.data.data);
-    } catch (err) {
-      console.error('Failed to fetch vehicles', err);
+      console.log('[Garasi] Raw res.data:', JSON.stringify(res.data));
+      const data = res.data.data;
+      console.log('[Garasi] Parsed data:', JSON.stringify(data), 'isArray:', Array.isArray(data), 'length:', data?.length);
+      if (!Array.isArray(data)) {
+        console.error('[Garasi] Expected array but got:', typeof data, data);
+        setFetchError('Format data kendaraan tidak valid. Silakan refresh halaman.');
+        return;
+      }
+      setVehicles(data);
+    } catch (err: any) {
+      const msg = err.response?.status === 401
+        ? 'Sesi login telah berakhir. Silakan login kembali.'
+        : `Gagal memuat garasi. Periksa koneksi jaringan Anda.`;
+      setFetchError(msg);
+      console.error('[Garasi] Failed to fetch vehicles:', err.code || err.message, err);
     } finally {
       setIsLoading(false);
     }
@@ -33,6 +47,7 @@ const Garasi = () => {
 
   useEffect(() => {
     fetchVehicles();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleAddVehicle = async (e: React.FormEvent) => {
@@ -114,9 +129,22 @@ const Garasi = () => {
         </div>
       )}
 
+      {fetchError && (
+        <div className="glass-panel mb-4" style={{ borderLeft: '4px solid var(--danger, #ef4444)', padding: '16px' }}>
+          <div className="flex items-center gap-3 mb-2">
+            <span style={{ fontSize: '1.25rem' }}>⚠️</span>
+            <span style={{ color: 'var(--danger, #ef4444)', fontWeight: 600 }}>Gagal Memuat Garasi</span>
+          </div>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginBottom: '12px' }}>{fetchError}</p>
+          <button className="btn btn-secondary" onClick={() => { setFetchError(''); setIsLoading(true); fetchVehicles(); }}>
+            Coba Lagi
+          </button>
+        </div>
+      )}
+
       {isLoading ? (
         <p>Memuat garasi...</p>
-      ) : vehicles.length === 0 ? (
+      ) : !fetchError && vehicles.length === 0 ? (
         <div className="glass-panel text-center py-5" style={{ padding: '60px 20px' }}>
           <div className="flex justify-center mb-3">
             <div style={{ background: 'var(--bg-tertiary)', padding: '20px', borderRadius: '50%' }}>

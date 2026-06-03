@@ -6,7 +6,7 @@ import { Vehicle3DViewer } from '../../components/Vehicle3DViewer';
 import {
   Bell, Car, CheckCircle, Clock, Plus,
   Wrench, Bike, ChevronRight, Activity, Edit3, Check, X,
-  ChevronLeft, FileText, Truck
+  ChevronLeft, FileText, Truck, AlertCircle
 } from 'lucide-react';
 
 interface Vehicle {
@@ -700,8 +700,30 @@ const CustomerDashboard = () => {
                   Ticket ID: {job.ticketId}
                 </div>
               </div>
-              <Link to="/customer/riwayat" className="btn btn-primary" style={{ background: '#ff6b2c', borderColor: '#ff6b2c' }}>
+              <Link to={`/customer/order/${job.id}`} className="btn btn-primary" style={{ background: '#ff6b2c', borderColor: '#ff6b2c' }}>
                 Detail
+              </Link>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {/* Pending Approvals Alert */}
+      {orders.some(o => ['WAITING_APPROVAL', 'AWAITING_APPROVAL'].includes(o.status)) && (
+        <section className="soft-list mb-4">
+          {orders.filter(o => ['WAITING_APPROVAL', 'AWAITING_APPROVAL'].includes(o.status)).map(order => (
+            <div key={order.id} className="soft-alert" style={{ background: '#FFF5F5', border: '1px solid #FECACA', color: '#991B1B' }}>
+              <span className="soft-icon" style={{ width: 42, height: 42, flexBasis: 42, background: '#FEE2E2' }}>
+                <AlertCircle size={20} color="#DC2626" />
+              </span>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 800 }}>Butuh Persetujuan Anda!</div>
+                <div style={{ fontSize: '0.86rem', marginTop: 3 }}>
+                  Bengkel mengajukan tambahan biaya untuk {order.ticketId}
+                </div>
+              </div>
+              <Link to={`/customer/order/${order.id}`} className="btn btn-primary" style={{ background: '#DC2626', borderColor: '#DC2626' }}>
+                Review
               </Link>
             </div>
           ))}
@@ -1263,7 +1285,7 @@ const CustomerDashboard = () => {
                 <strong>Keluhan:</strong> {activeOrder.complaint}
               </div>
 
-              <Link to="/customer/riwayat" className="btn btn-primary" style={{ width: '100%', fontSize: '0.82rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', background: '#ff6b2c', borderColor: '#ff6b2c', minHeight: '40px' }}>
+              <Link to={`/customer/order/${activeOrder.id}`} className="btn btn-primary" style={{ width: '100%', fontSize: '0.82rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', background: '#ff6b2c', borderColor: '#ff6b2c', minHeight: '40px' }}>
                 Detail Servis <ChevronRight size={16} />
               </Link>
             </div>
@@ -1313,7 +1335,7 @@ const CustomerDashboard = () => {
                       <div style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 600, marginBottom: '2px' }}>
                         {new Date(order.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
                       </div>
-                      <Link to="/customer/riwayat" style={{ fontSize: '0.72rem', fontWeight: 700, color: '#ff6b2c', display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+                      <Link to={`/customer/order/${order.id}`} style={{ fontSize: '0.72rem', fontWeight: 700, color: '#ff6b2c', display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
                         Detail <ChevronRight size={12} />
                       </Link>
                     </div>

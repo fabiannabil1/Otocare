@@ -2,9 +2,21 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { MapPin, ChevronRight, Store, Star, Crosshair, LocateFixed, Loader2, ArrowLeft } from 'lucide-react';
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, useMap, Circle } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
+
+// Haversine formula: calculate distance between two coordinates in km
+const haversineDistance = (lat1: number, lng1: number, lat2: number, lng2: number): number => {
+  const R = 6371; // Earth's radius in km
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return parseFloat((R * c).toFixed(2));
+};
 
 // Custom Marker Icon (workshops)
 const customIcon = L.icon({
@@ -132,6 +144,9 @@ const MapExplore = () => {
   const [isLocating, setIsLocating] = useState(false);
   const navigate = useNavigate();
   const DEFAULT_CENTER: [number, number] = [-6.200000, 106.816666];
+  const [mapCenter, setMapCenter] = useState<[number, number]>(DEFAULT_CENTER);
+  const [radius, setRadius] = useState<number>(5);
+  const [hasManuallyAdjustedRadius, setHasManuallyAdjustedRadius] = useState<boolean>(false);
 
   // Helper to get image URL
   const getImageUrl = (url?: string, type: 'WORKSHOP' | 'SERVICE' | 'PART' = 'WORKSHOP') => {
@@ -148,17 +163,47 @@ const MapExplore = () => {
   useEffect(() => {
     const fetchMitra = async () => {
       try {
-        const res = await axios.get('/user/mitra');
-        const data = res.data.data;
+        const [mitraRes, addrRes] = await Promise.all([
+          axios.get('/user/mitra'),
+          axios.get('/user/addresses').catch(() => ({ data: { data: [] } }))
+        ]);
+        const data = mitraRes.data.data;
         setMitras(data || []);
+
+        const defaultAddr = (addrRes.data?.data || []).find((a: any) => a.isDefault);
+        if (defaultAddr && defaultAddr.latitude && defaultAddr.longitude) {
+          const coords: [number, number] = [defaultAddr.latitude, defaultAddr.longitude];
+          setUserLocation(coords);
+          setMapCenter(coords);
+        }
       } catch (err) {
-        console.error('Failed to fetch mitras', err);
+        console.error('Failed to fetch mitras or addresses', err);
       } finally {
         setIsLoading(false);
       }
     };
     fetchMitra();
   }, []);
+
+  // Dynamically set radius to closest workshop if not manually adjusted
+  useEffect(() => {
+    if (hasManuallyAdjustedRadius || mitras.length === 0) return;
+    const centerCoord = userLocation || mapCenter;
+    const validLocs = mitras.filter(m => m.latitude !== null && m.longitude !== null && m.latitude !== undefined && m.longitude !== undefined);
+    if (validLocs.length > 0) {
+      let minDistance = Infinity;
+      validLocs.forEach(m => {
+        const dist = haversineDistance(centerCoord[0], centerCoord[1], Number(m.latitude), Number(m.longitude));
+        if (dist < minDistance) {
+          minDistance = dist;
+        }
+      });
+      if (minDistance !== Infinity) {
+        const autoRadius = Math.max(1, Math.min(20, Math.ceil(minDistance)));
+        setRadius(autoRadius);
+      }
+    }
+  }, [userLocation, mapCenter, mitras, hasManuallyAdjustedRadius]);
 
   // Handler: Get user's current location via Geolocation API
   const handleLocateMe = () => {
@@ -199,7 +244,13 @@ const MapExplore = () => {
     );
   };
 
-  const validMitras = mitras.filter(m => m.latitude !== null && m.longitude !== null && m.latitude !== undefined && m.longitude !== undefined);
+  const centerCoord = userLocation || mapCenter;
+
+  const validMitras = mitras.filter(m => {
+    if (m.latitude === null || m.longitude === null || m.latitude === undefined || m.longitude === undefined) return false;
+    const dist = haversineDistance(centerCoord[0], centerCoord[1], m.latitude, m.longitude);
+    return dist <= radius;
+  });
 
   return (
     <div style={{
@@ -234,8 +285,9 @@ const MapExplore = () => {
         </div>
       ) : (
         <MapContainer
-          center={DEFAULT_CENTER}
+          center={mapCenter}
           zoom={12}
+          key={`${mapCenter[0]}-${mapCenter[1]}`}
           style={{ height: '100%', width: '100%', zIndex: 0 }}
           zoomControl={true}
         >
@@ -244,7 +296,20 @@ const MapExplore = () => {
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           />
           
-          <RecenterButton center={DEFAULT_CENTER} />
+          {/* Visualisasi Buffer Radius */}
+          <Circle
+            center={centerCoord}
+            radius={radius * 1000}
+            pathOptions={{
+              color: '#ff6b2c',
+              fillColor: '#ff6b2c',
+              fillOpacity: 0.08,
+              weight: 2,
+              dashArray: '6, 6'
+            }}
+          />
+          
+          <RecenterButton center={mapCenter} />
           
           <FlyToUser position={userLocation} />
           <LocateMeButton onLocate={handleLocateMe} isLocating={isLocating} />
@@ -348,6 +413,65 @@ const MapExplore = () => {
         <ArrowLeft size={16} />
         Kembali
       </button>
+
+      {/* Radius Control Card - Bottom Center */}
+      <div style={{
+        position: 'absolute',
+        bottom: '24px',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: 1000,
+        width: '320px',
+        background: 'rgba(255, 255, 255, 0.95)',
+        border: '1px solid rgba(0, 0, 0, 0.08)',
+        borderRadius: '16px',
+        padding: '14px',
+        boxShadow: '0 8px 30px rgba(0,0,0,0.12)',
+        backdropFilter: 'blur(12px)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '10px'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#1e293b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+            Radius Pencarian
+          </span>
+          <span style={{ fontSize: '0.85rem', fontWeight: 900, color: '#ff6b2c' }}>
+            {radius} km
+          </span>
+        </div>
+        
+        <input 
+          type="range" 
+          min="1" 
+          max="20" 
+          step="1"
+          value={radius} 
+          onChange={(e) => {
+            setRadius(parseInt(e.target.value));
+            setHasManuallyAdjustedRadius(true);
+          }}
+          style={{
+            width: '100%',
+            cursor: 'pointer',
+            accentColor: '#ff6b2c',
+            height: '6px',
+            borderRadius: '999px',
+            background: '#e2e8f0',
+            outline: 'none'
+          }}
+        />
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.62rem', color: '#94a3b8', fontWeight: 700 }}>
+          <span>1 km</span>
+          <span>10 km</span>
+          <span>20 km</span>
+        </div>
+
+        <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 600, borderTop: '1px solid #f1f5f9', paddingTop: '8px', marginTop: '2px' }}>
+          Menampilkan <strong style={{ color: '#0f172a' }}>{validMitras.length}</strong> dari <strong style={{ color: '#0f172a' }}>{mitras.length}</strong> bengkel.
+        </div>
+      </div>
 
       {/* Stats Badge - Top Right */}
       <div style={{

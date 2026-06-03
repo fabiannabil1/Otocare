@@ -1,6 +1,6 @@
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { LayoutDashboard, ClipboardList, LogOut, Package, Settings, User, Store } from 'lucide-react';
+import { LayoutDashboard, ClipboardList, LogOut, Package, Settings, User, Store, ShoppingCart } from 'lucide-react';
 
 const MitraLayout = () => {
   const { user, logout } = useAuth();
@@ -13,11 +13,11 @@ const MitraLayout = () => {
   };
 
   const menuItems = [
-    { path: '/mitra', icon: <LayoutDashboard size={18} />, label: 'Antrean Servis' },
+    { path: '/mitra', icon: <LayoutDashboard size={18} />, label: 'Dashboard' },
+    { path: '/mitra/orders', icon: <ShoppingCart size={18} />, label: 'Order Management' },
     { path: '/mitra/products', icon: <Package size={18} />, label: 'Produk & Jasa' },
     { path: '/mitra/mechanics', icon: <User size={18} />, label: 'Tim Mekanik' },
     { path: '/mitra/profile', icon: <Settings size={18} />, label: 'Profil Bengkel' },
-    { path: '/mitra/history', icon: <ClipboardList size={18} />, label: 'Riwayat Selesai' },
   ];
 
   return (
@@ -65,10 +65,25 @@ const MitraLayout = () => {
       </aside>
 
       <main className="app-main">
-        <header className="app-topbar">
+        <header className="app-topbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span className="app-topbar-title">
             {menuItems.find(m => m.path === location.pathname)?.label || 'WORKSHOP CONTROL'}
           </span>
+          <button 
+            onClick={handleLogout}
+            className="mobile-only-logout-btn"
+            style={{
+              alignItems: 'center', gap: '6px',
+              padding: '6px 12px', color: '#ef4444',
+              background: 'rgba(239, 68, 68, 0.08)',
+              border: '1px solid rgba(239, 68, 68, 0.15)',
+              borderRadius: 'var(--radius-sm)', cursor: 'pointer',
+              fontWeight: 800, fontSize: '0.75rem'
+            }}
+          >
+            <LogOut size={14} />
+            Logout
+          </button>
         </header>
         <div className="app-content">
           <Outlet />

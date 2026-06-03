@@ -12,6 +12,8 @@ import CustomerDashboard from './pages/customer/Dashboard';
 import Garasi from './pages/customer/Garasi';
 import Booking from './pages/customer/Booking';
 import CustomerHistory from './pages/customer/History';
+import OrderDetail from './pages/customer/OrderDetail';
+import Notifications from './pages/customer/Notifications';
 import MapExplore from './pages/customer/MapExplore';
 import ShopDetail from './pages/customer/ShopDetail';
 import CustomerProfile from './pages/customer/Profile';
@@ -23,10 +25,16 @@ import MitraProfile from './pages/mitra/Profile';
 import MitraMechanics from './pages/mitra/Mechanics';
 import JobDetail from './pages/mitra/JobDetail';
 import MitraProducts from './pages/mitra/Products';
+import OrderManagement from './pages/mitra/OrderManagement';
 
 // Driver Pages
 import DriverLayout from './components/DriverLayout';
 import DriverDashboard from './pages/driver/Dashboard';
+
+// Mechanic Pages
+import MechanicLayout from './components/MechanicLayout';
+import MechanicDashboard from './pages/mechanic/Dashboard';
+import JobHistory from './pages/mechanic/JobHistory';
 
 // Halaman sementara untuk dashboard
 const DashboardPlaceholder = ({ role }: { role: string }) => (
@@ -56,11 +64,14 @@ function App() {
             <Route path="booking/:mitraId" element={<Booking />} />
             <Route path="shop/:mitraId" element={<ShopDetail />} />
             <Route path="riwayat" element={<CustomerHistory />} />
+            <Route path="order/:id" element={<OrderDetail />} />
+            <Route path="notifications" element={<Notifications />} />
             <Route path="profile" element={<CustomerProfile />} />
           </Route>
 
           <Route path="/mitra" element={<MitraLayout />}>
             <Route index element={<MitraDashboard />} />
+            <Route path="orders" element={<OrderManagement />} />
             <Route path="profile" element={<MitraProfile />} />
             <Route path="mechanics" element={<MitraMechanics />} />
             <Route path="products" element={<MitraProducts />} />
@@ -70,7 +81,14 @@ function App() {
 
           <Route path="/driver" element={<DriverLayout />}>
             <Route index element={<DriverDashboard />} />
-            <Route path="history" element={<DashboardPlaceholder role="Riwayat Driver" />} />
+            <Route path="dashboard" element={<DriverDashboard />} />
+            <Route path="history" element={<DriverDashboard />} />
+          </Route>
+
+          <Route path="/mechanic" element={<MechanicLayout />}>
+            <Route index element={<MechanicDashboard />} />
+            <Route path="dashboard" element={<MechanicDashboard />} />
+            <Route path="history" element={<JobHistory />} />
           </Route>
         </Routes>
       </BrowserRouter>

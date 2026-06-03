@@ -33,4 +33,24 @@ router.delete('/mechanics/:id', authenticate, authorize('MITRA'), mitraCtrl.dele
 router.post('/jobs/:id/assign', authenticate, authorize('MITRA'), mitraCtrl.assignMechanic);
 router.post('/jobs/:id/confirm-receipt', authenticate, authorize('MITRA'), mitraCtrl.confirmReceipt);
 
+// === PHASE 2: SERVICE WORKFLOW ROUTES ===
+router.put('/orders/:id/confirm', authenticate, authorize('MITRA'), mitraCtrl.confirmOrder);
+router.put('/orders/:id/receive', authenticate, authorize('MITRA'), mitraCtrl.markReceived);
+router.put('/orders/:id/inspect', authenticate, authorize('MITRA'), mitraCtrl.startInspection);
+router.put('/orders/:id/complete', authenticate, authorize('MITRA'), mitraCtrl.completeService);
+router.put('/orders/:id/assign-driver', authenticate, authorize('MITRA'), mitraCtrl.assignDriver);
+
+// Photos
+router.post('/orders/:id/photos', authenticate, authorize('MITRA'), upload.single('photo'), mitraCtrl.uploadOrderPhoto);
+router.get('/orders/:id/photos', authenticate, authorize('MITRA'), mitraCtrl.getOrderPhotos);
+
+// Approvals
+router.post('/orders/:id/approvals', authenticate, authorize('MITRA'), mitraCtrl.createApproval);
+router.get('/orders/:id/approvals', authenticate, authorize('MITRA'), mitraCtrl.getOrderApprovals);
+
+// Jobs (new)
+router.post('/orders/:id/jobs', authenticate, authorize('MITRA'), mitraCtrl.createOrderJobs);
+router.get('/orders/:id/jobs', authenticate, authorize('MITRA'), mitraCtrl.getOrderJobs);
+router.put('/jobs/:id/status', authenticate, authorize('MITRA'), mitraCtrl.updateMechanicJobStatus);
+
 export default router;

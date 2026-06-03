@@ -1,5 +1,7 @@
 import { Request, Response } from 'express';
 import * as userService from '../services/user.service';
+import * as approvalService from '../services/approval.service';
+import * as photoService from '../services/photo.service';
 
 // POST /api/v1/user/auth/register
 export const register = async (req: Request, res: Response) => {
@@ -70,7 +72,9 @@ export const registerVehicle = async (req: Request, res: Response) => {
 // GET /api/v1/user/vehicles
 export const getMyVehicles = async (req: Request, res: Response) => {
   try {
+    console.log(`[VEHICLES] GET /vehicles — userId: ${req.user!.id}, role: ${req.user!.role}`);
     const vehicles = await userService.getMyVehicles(req.user!.id);
+    console.log(`[VEHICLES] Returning ${vehicles.length} vehicle(s) for user ${req.user!.id}`);
     res.json({ data: vehicles });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -246,5 +250,55 @@ export const setDefaultAddress = async (req: Request, res: Response) => {
     res.json({ message: 'Alamat default berhasil diubah.', data: result });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
+  }
+};
+
+// ========== PHASE 2: APPROVAL & PHOTO (Customer) ==========
+
+// PUT /api/v1/user/orders/:orderId/approvals/:approvalId/respond
+export const respondApproval = async (req: Request, res: Response) => {
+  try {
+    const { status, customerNote } = req.body;
+    if (!status || !['APPROVED', 'REJECTED'].includes(status)) {
+      res.status(400).json({ error: 'Status harus APPROVED atau REJECTED.' });
+      return;
+    }
+    const approval = await approvalService.respondToApproval(
+      req.user!.id,
+      req.params.approvalId as string,
+      { status, customerNote }
+    );
+    res.json({
+      message: status === 'APPROVED' ? 'Item tambahan disetujui.' : 'Item tambahan ditolak.',
+      data: approval,
+    });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// GET /api/v1/user/orders/:orderId/approvals
+export const getOrderApprovals = async (req: Request, res: Response) => {
+  try {
+    const approvals = await approvalService.getOrderApprovals(req.params.orderId as string);
+    res.json({ data: approvals });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// GET /api/v1/user/orders/:orderId/photos
+export const getOrderPhotos = async (req: Request, res: Response) => {
+  try {
+    const { type } = req.query;
+    let photos;
+    if (type) {
+      photos = await photoService.getOrderPhotosByType(req.params.orderId as string, type as any);
+    } else {
+      photos = await photoService.getOrderPhotos(req.params.orderId as string);
+    }
+    res.json({ data: photos });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
   }
 };

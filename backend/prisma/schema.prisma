@@ -7,7 +7,111 @@ generator client {
   provider = "prisma-client-js"
 }
 
-// 1. Entitas Pengguna (Customer, Admin, Driver, Mitra)
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum Role {
+  CUSTOMER
+  ADMIN
+  DRIVER
+  MITRA
+  MECHANIC
+}
+
+enum MitraStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ItemType {
+  SERVICE
+  PART
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  DRIVER_ASSIGNED
+  PICKUP_READY
+  ARRIVED_AT_PICKUP
+  IN_TRANSIT_TO_WORKSHOP
+  AT_MITRA
+  RECEIVED_AT_WORKSHOP
+  RECEIVED_BY_MITRA
+  INSPECTING
+  WAITING_APPROVAL
+  AWAITING_APPROVAL
+  IN_PROGRESS
+  COMPLETED
+  READY_FOR_PICKUP
+  DELIVERING
+  IN_DELIVERY
+  DELIVERED
+  FINISHED
+  CANCELLED
+}
+
+enum ServiceType {
+  DROP_OFF
+  PICKUP_DELIVERY
+  SCHEDULE
+  ON_SITE
+}
+
+enum JobStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PhotoType {
+  BEFORE
+  AFTER
+  ISSUE
+  PICKUP
+  DELIVERY
+}
+
+enum NotificationType {
+  ORDER_CREATED
+  ORDER_CONFIRMED
+  PICKUP_ASSIGNED
+  MOTOR_RECEIVED
+  INSPECTION_COMPLETE
+  APPROVAL_REQUESTED
+  APPROVAL_RESPONSE
+  JOB_ASSIGNED
+  JOB_COMPLETED
+  SERVICE_COMPLETED
+  DELIVERY_ASSIGNED
+  MOTOR_DELIVERED
+  SCHEDULE_REMINDER
+}
+
+enum PaymentMethod {
+  CASH
+  TRANSFER
+  E_WALLET
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+// ============================================================
+// MODELS
+// ============================================================
+
+// 1. Entitas Pengguna (Customer, Admin, Driver, Mitra, Mechanic)
 model User {
   id           String   @id @default(uuid())
   name         String
@@ -28,6 +132,12 @@ model User {
   // Untuk Role DRIVER/Mechanic
   managedByMitraId String?
   managedByMitra   Mitra? @relation("MitraMechanics", fields: [managedByMitraId], references: [id])
+
+  // Mechanic jobs
+  jobs          Job[]
+
+  // Notifications
+  notifications Notification[]
 }
 
 // 1a. Entitas Alamat User (Multi-Address seperti Shopee)
@@ -43,13 +153,6 @@ model UserAddress {
 
   // Relasi
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-enum Role {
-  CUSTOMER
-  ADMIN
-  DRIVER
-  MITRA
 }
 
 // 1b. Entitas Kendaraan Customer (3NF)
@@ -81,6 +184,9 @@ model Mitra {
   // Kapasitas Servis
   maxCapacity         Int      @default(10)
   currentServiceCount Int      @default(0)
+
+  // Operational
+  operationalHours    String?  // e.g. "08:00-17:00"
   
   createdAt    DateTime @default(now())
 
@@ -89,11 +195,6 @@ model Mitra {
   orders       Order[]
   products     MasterItem[] // Produk khusus bengkel ini
   mechanics    User[] @relation("MitraMechanics")
-}
-
-enum MitraStatus {
-  ACTIVE
-  INACTIVE
 }
 
 // 3. Entitas Master Data (Harga Transparan)
@@ -113,30 +214,6 @@ model MasterItem {
   orderItems   OrderItem[]
 
   @@unique([name, mitraId])
-}
-
-enum ItemType {
-  SERVICE
-  PART
-}
-
-enum OrderStatus {
-  PENDING
-  DRIVER_ASSIGNED
-  ARRIVED_AT_PICKUP
-  AT_MITRA
-  RECEIVED_BY_MITRA
-  WAITING_APPROVAL
-  IN_PROGRESS
-  COMPLETED
-  DELIVERING
-  FINISHED
-  CANCELLED
-}
-
-enum ServiceType {
-  PICKUP_DELIVERY  // Antar Jemput
-  ON_SITE         // Servis Panggilan (Mekanik Datang)
 }
 
 // 4. Entitas Transaksi Utama (Order / Booking)
@@ -162,6 +239,11 @@ model Order {
   deliveryFee     Float       @default(0) // Biaya penanganan (antar jemput / panggilan)
   totalPrice      Float       @default(0)
   pickupSchedule  DateTime?
+
+  // Timestamps tambahan
+  confirmedAt         DateTime?
+  estimatedCompletion DateTime?
+
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
@@ -173,6 +255,13 @@ model Order {
   items           OrderItem[]
   payment         PaymentTransaction?
   statusHistory   OrderStatusHistory[]
+  photos          OrderPhoto[]
+  notifications   Notification[]
+
+  @@index([customerId])
+  @@index([mitraId])
+  @@index([driverId])
+  @@index([status])
 }
 
 // 5. Entitas Detail Order (Nota / Jobcard)
@@ -187,6 +276,65 @@ model OrderItem {
   // Relasi
   order           Order       @relation(fields: [orderId], references: [id])
   item            MasterItem  @relation(fields: [itemId], references: [id])
+  approvals       Approval[]
+  jobs            Job[]
+
+  @@index([orderId])
+}
+
+// 5a. Entitas Approval — Persetujuan item tambahan oleh customer
+model Approval {
+  id              String         @id @default(uuid())
+  orderItemId     String
+  title           String
+  description     String?
+  photoUrl        String?
+  additionalPrice Float
+  status          ApprovalStatus @default(PENDING)
+  customerNote    String?        // Alasan ketika ditolak
+  requestedAt     DateTime       @default(now())
+  respondedAt     DateTime?
+
+  // Relasi
+  orderItem       OrderItem      @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@index([orderItemId])
+  @@index([status])
+}
+
+// 5b. Entitas Job — Penugasan mekanik untuk item tertentu
+model Job {
+  id              String    @id @default(uuid())
+  orderItemId     String
+  mechanicId      String
+  status          JobStatus @default(TODO)
+  startedAt       DateTime?
+  completedAt     DateTime?
+  notes           String?
+
+  // Relasi
+  orderItem       OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  mechanic        User      @relation(fields: [mechanicId], references: [id])
+
+  @@index([orderItemId])
+  @@index([mechanicId])
+  @@index([status])
+}
+
+// 5c. Entitas Foto Order — Dokumentasi kondisi motor
+model OrderPhoto {
+  id              String    @id @default(uuid())
+  orderId         String
+  type            PhotoType
+  photoUrl        String
+  notes           String?
+  createdAt       DateTime  @default(now())
+
+  // Relasi
+  order           Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([type])
 }
 
 // 6. Entitas Riwayat Status Order (Audit Trail)
@@ -199,6 +347,8 @@ model OrderStatusHistory {
 
   // Relasi
   order      Order       @relation(fields: [orderId], references: [id])
+
+  @@index([orderId])
 }
 
 // 7. Entitas Transaksi Pembayaran
@@ -217,14 +367,23 @@ model PaymentTransaction {
   order         Order          @relation(fields: [orderId], references: [id])
 }
 
-enum PaymentMethod {
-  CASH
-  TRANSFER
-  E_WALLET
-}
+// 8. Entitas Notifikasi — Push/in-app notifications
+model Notification {
+  id              String           @id @default(uuid())
+  userId          String
+  type            NotificationType
+  title           String
+  message         String
+  orderId         String?
+  isRead          Boolean          @default(false)
+  createdAt       DateTime         @default(now())
 
-enum PaymentStatus {
-  PENDING
-  PAID
-  FAILED
+  // Relasi
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order           Order?           @relation(fields: [orderId], references: [id])
+
+  @@index([userId])
+  @@index([orderId])
+  @@index([type])
+  @@index([isRead])
 }

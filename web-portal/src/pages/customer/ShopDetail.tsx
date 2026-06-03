@@ -90,10 +90,11 @@ const ShopDetail = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [mitraRes, srvRes, vehRes] = await Promise.all([
+        const [mitraRes, srvRes, vehRes, addrRes] = await Promise.all([
           axios.get('/user/mitra'),
           axios.get('/user/services', { params: { mitraId } }),
-          axios.get('/user/vehicles')
+          axios.get('/user/vehicles'),
+          axios.get('/user/addresses').catch(() => ({ data: { data: [] } }))
         ]);
 
         const selectedMitra = mitraRes.data.data.find((m: any) => m.id === mitraId);
@@ -108,8 +109,14 @@ const ShopDetail = () => {
           setVehicleId(vehRes.data.data[0].id);
         }
 
-        // Default location
-        if (navigator.geolocation) {
+        // Set default address and coordinates
+        const defaultAddr = (addrRes.data?.data || []).find((a: any) => a.isDefault);
+        if (defaultAddr) {
+          setAddress(defaultAddr.address);
+          if (defaultAddr.latitude !== null && defaultAddr.longitude !== null) {
+            setLocation({ lat: defaultAddr.latitude, lng: defaultAddr.longitude });
+          }
+        } else if (navigator.geolocation) {
           navigator.geolocation.getCurrentPosition((pos) => {
             setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
           });
@@ -172,29 +179,20 @@ const ShopDetail = () => {
   if (!mitra) return <div className="p-10 text-center font-bold text-danger">BENGKEL TIDAK DITEMUKAN</div>;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', marginBottom: '80px' }}>
       {/* Shop Header Banner */}
-      <div style={{ 
-        height: '240px', 
-        width: '100%', 
-        background: '#000', 
-        position: 'relative',
-        display: 'flex',
-        alignItems: 'flex-end',
-        padding: '32px',
-        border: '2px solid #000'
-      }}>
+      <div className="shop-header-banner">
         <img 
           src={getImageUrl(mitra.imageUrl, 'WORKSHOP')} 
           alt={mitra.name}
           style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.6 }}
         />
         <div style={{ position: 'relative', zIndex: 1, color: '#fff' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-            <h1 style={{ color: '#fff', border: 'none', margin: 0, padding: 0, fontSize: '2.5rem' }}>{mitra.name}</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px', flexWrap: 'wrap' }}>
+            <h1 className="shop-header-title">{mitra.name}</h1>
             <div className="badge badge-success" style={{ padding: '4px 12px' }}>VERIFIED</div>
           </div>
-          <div className="flex items-center gap-6" style={{ fontSize: '0.9rem', fontWeight: 800 }}>
+          <div className="shop-header-meta">
             <div className="flex items-center gap-2">
               <Star size={18} fill="var(--brand-primary)" color="var(--brand-primary)" /> {mitra.rating || '5.0'} (120 Ulasan)
             </div>
@@ -206,11 +204,11 @@ const ShopDetail = () => {
       </div>
 
       {/* Tabs Navigation */}
-      <div style={{ display: 'flex', background: '#000', padding: '0 24px', border: '2px solid #000', borderTop: 'none' }}>
+      <div className="shop-tabs-nav">
         <button 
           onClick={() => setActiveTab('katalog')}
+          className="shop-tab-btn"
           style={{ 
-            padding: '16px 32px', border: 'none', cursor: 'pointer', fontWeight: 900, fontSize: '0.8rem', textTransform: 'uppercase',
             background: activeTab === 'katalog' ? '#fff' : 'transparent',
             color: activeTab === 'katalog' ? '#000' : '#888',
           }}
@@ -219,11 +217,11 @@ const ShopDetail = () => {
         </button>
         <button 
           onClick={() => setActiveTab('booking')}
+          className="shop-tab-btn"
           style={{ 
-            padding: '16px 32px', border: 'none', cursor: 'pointer', fontWeight: 900, fontSize: '0.8rem', textTransform: 'uppercase',
             background: activeTab === 'booking' ? '#fff' : 'transparent',
             color: activeTab === 'booking' ? '#000' : '#888',
-            display: 'flex', alignItems: 'center', gap: '8px'
+            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
           }}
         >
           Janji Temu / Booking {cart.length > 0 && <span style={{ background: 'var(--brand-primary)', color: '#000', padding: '2px 6px', fontSize: '0.6rem' }}>{cart.length}</span>}
@@ -231,35 +229,86 @@ const ShopDetail = () => {
       </div>
 
       {/* Tab Content */}
-      <div style={{ flex: 1, padding: '32px 0' }}>
+      <div style={{ flex: 1, padding: '24px 0' }}>
         {activeTab === 'katalog' ? (
           <div style={{ 
             display: 'grid', 
-            gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', 
-            gap: '20px' 
+            gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', 
+            gap: '12px' 
           }}>
             {services.map(srv => {
               const inCart = cart.find(i => i.id === srv.id);
               return (
-                <div key={srv.id} className="card" style={{ border: '2px solid #000', padding: '0', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                  <div style={{ height: '140px', background: '#eee', borderBottom: '1px solid #ddd' }}>
+                <div key={srv.id} style={{ 
+                  display: 'flex', 
+                  flexDirection: 'column', 
+                  background: '#ffffff',
+                  border: '1px solid rgba(255, 107, 44, 0.15)',
+                  borderRadius: '16px',
+                  overflow: 'hidden',
+                  boxShadow: 'var(--shadow-sm)',
+                  height: '100%'
+                }}>
+                  <div style={{ height: '110px', background: '#f1f5f9', borderBottom: '1px solid #dfe6ef' }}>
                     <img 
                       src={getImageUrl(srv.imageUrl, srv.type as any)} 
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       alt={srv.name}
                     />
                   </div>
-                  <div style={{ padding: '16px', flex: 1 }}>
-                    <h3 style={{ fontSize: '0.95rem', margin: '0 0 8px 0' }}>{srv.name}</h3>
-                    <p style={{ fontSize: '0.75rem', color: '#666', minHeight: '40px' }}>{srv.description}</p>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px' }}>
-                      <div style={{ fontWeight: 900, fontSize: '1rem' }}>Rp {srv.price.toLocaleString('id-ID')}</div>
+                  <div style={{ padding: '12px', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '8px' }}>
+                    <div>
+                      <h3 style={{ 
+                        fontSize: '0.85rem', 
+                        fontWeight: 800, 
+                        color: '#0f172a',
+                        margin: '0 0 4px 0',
+                        lineHeight: 1.25,
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis'
+                      }}>
+                        {srv.name}
+                      </h3>
+                      <p style={{ 
+                        fontSize: '0.68rem', 
+                        color: '#64748b', 
+                        margin: 0,
+                        lineHeight: 1.3,
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis'
+                      }}>
+                        {srv.description}
+                      </p>
+                    </div>
+                    
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' }}>
+                      <div style={{ fontWeight: 900, fontSize: '0.88rem', color: '#0f172a' }}>
+                        Rp {srv.price.toLocaleString('id-ID')}
+                      </div>
                       <button 
                         onClick={() => toggleCart(srv)}
                         className={`btn ${inCart ? 'btn-secondary' : 'btn-primary'}`}
-                        style={{ padding: '6px 12px', fontSize: '0.7rem' }}
+                        style={{ 
+                          width: '100%',
+                          padding: '8px 10px', 
+                          fontSize: '0.7rem',
+                          fontWeight: 700,
+                          borderRadius: '8px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '4px',
+                          transition: 'all 0.2s',
+                          border: inCart ? '1px solid #dfe6ef' : 'none'
+                        }}
                       >
-                        {inCart ? <><Check size={14} /> TERPILIH</> : 'TAMBAH'}
+                        {inCart ? <><Check size={12} /> TERPILIH</> : 'TAMBAH'}
                       </button>
                     </div>
                   </div>
@@ -268,7 +317,7 @@ const ShopDetail = () => {
             })}
           </div>
         ) : (
-          <div className="card" style={{ border: '2px solid #000', padding: '32px', maxWidth: '800px', margin: '0 auto' }}>
+          <div className="booking-card">
             <h2 style={{ fontSize: '1.25rem', marginBottom: '24px' }}>KONFIRMASI JADWAL & UNIT</h2>
             
             {error && (
@@ -306,7 +355,7 @@ const ShopDetail = () => {
                 </button>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>
                 <div className="input-group">
                   <label><Car size={14} style={{ verticalAlign: 'middle', marginRight: '4px' }} /> UNIT KENDARAAN</label>
                   <select 
@@ -354,6 +403,7 @@ const ShopDetail = () => {
                   <MapContainer 
                     center={location ? [location.lat, location.lng] : [-6.200000, 106.816666]} 
                     zoom={13} 
+                    key={location ? `${location.lat}-${location.lng}` : 'default'}
                     style={{ height: '100%', width: '100%' }}
                   >
                     <TileLayer
@@ -407,12 +457,7 @@ const ShopDetail = () => {
 
       {/* Cart Bottom Bar */}
       {cart.length > 0 && activeTab === 'katalog' && (
-        <div style={{ 
-          position: 'fixed', bottom: '24px', left: '264px', right: '24px', 
-          background: '#000', color: '#fff', padding: '16px 24px', 
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-          boxShadow: '0 -4px 20px rgba(0,0,0,0.3)', zIndex: 100
-        }}>
+        <div className="cart-bottom-bar">
           <div className="flex items-center gap-4">
             <div style={{ background: 'var(--brand-primary)', color: '#000', padding: '8px', fontWeight: 900 }}>
               <ShoppingCart size={20} />

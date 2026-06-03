@@ -1,8 +1,32 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { User, Phone, MapPin, Save, Calendar, Plus, Trash2, Star, Edit3, X, Check, ChevronLeft, Camera, Mail } from 'lucide-react';
+import { User, Phone, MapPin, Save, Calendar, Plus, Trash2, Star, Edit3, X, Check, ChevronLeft, Camera, Mail, LogOut, Navigation } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
+import 'leaflet/dist/leaflet.css';
+import L from 'leaflet';
+
+// Fix Leaflet marker icon
+const customIcon = L.icon({
+  iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
+  iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
+  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41]
+});
+
+const LocationPicker = ({ onLocationSelect, position }: any) => {
+  useMapEvents({
+    click(e) {
+      onLocationSelect(e.latlng);
+    },
+  });
+  return position ? <Marker position={position} icon={customIcon} /> : null;
+};
+
 
 interface Address {
   id: string;
@@ -15,11 +39,16 @@ interface Address {
 
 const CustomerProfile = () => {
   const navigate = useNavigate();
-  const { user: authUser, login } = useAuth();
+  const { user: authUser, login, logout } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isUpdating, setIsUpdating] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
 
   // Profile Form State
   const [name, setName] = useState('');
@@ -36,6 +65,8 @@ const CustomerProfile = () => {
   const [addrLabel, setAddrLabel] = useState('');
   const [addrDetail, setAddrDetail] = useState('');
   const [addrError, setAddrError] = useState('');
+  const [addrLat, setAddrLat] = useState<number | null>(null);
+  const [addrLng, setAddrLng] = useState<number | null>(null);
 
   const fetchProfile = async () => {
     try {
@@ -116,14 +147,34 @@ const CustomerProfile = () => {
   };
 
   // Address handlers
+  const handleGetGPSLocation = () => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition((pos) => {
+        setAddrLat(pos.coords.latitude);
+        setAddrLng(pos.coords.longitude);
+      }, (err) => {
+        alert("Gagal mendeteksi lokasi GPS: " + err.message);
+      });
+    } else {
+      alert("Browser Anda tidak mendukung Geolocation");
+    }
+  };
+
   const handleAddAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     setAddrError('');
     try {
-      await axios.post('/user/addresses', { label: addrLabel, address: addrDetail });
+      await axios.post('/user/addresses', { 
+        label: addrLabel, 
+        address: addrDetail,
+        latitude: addrLat,
+        longitude: addrLng
+      });
       setShowAddAddress(false);
       setAddrLabel('');
       setAddrDetail('');
+      setAddrLat(null);
+      setAddrLng(null);
       fetchAddresses();
     } catch (err: any) {
       setAddrError(err.response?.data?.error || 'Gagal menambahkan alamat');
@@ -134,10 +185,17 @@ const CustomerProfile = () => {
     e.preventDefault();
     setAddrError('');
     try {
-      await axios.patch(`/user/addresses/${editingAddressId}`, { label: addrLabel, address: addrDetail });
+      await axios.patch(`/user/addresses/${editingAddressId}`, { 
+        label: addrLabel, 
+        address: addrDetail,
+        latitude: addrLat,
+        longitude: addrLng
+      });
       setEditingAddressId(null);
       setAddrLabel('');
       setAddrDetail('');
+      setAddrLat(null);
+      setAddrLng(null);
       fetchAddresses();
     } catch (err: any) {
       setAddrError(err.response?.data?.error || 'Gagal memperbarui alamat');
@@ -167,6 +225,8 @@ const CustomerProfile = () => {
     setEditingAddressId(addr.id);
     setAddrLabel(addr.label);
     setAddrDetail(addr.address);
+    setAddrLat(addr.latitude);
+    setAddrLng(addr.longitude);
     setShowAddAddress(false);
   };
 
@@ -175,6 +235,8 @@ const CustomerProfile = () => {
     setEditingAddressId(null);
     setAddrLabel('');
     setAddrDetail('');
+    setAddrLat(null);
+    setAddrLng(null);
     setAddrError('');
   };
 
@@ -396,7 +458,19 @@ const CustomerProfile = () => {
             <p style={{ margin: 0 }}>Kelola alamat penjemputan untuk mempercepat booking servis.</p>
           </div>
           {!showAddAddress && !editingAddressId && (
-            <button className="btn btn-primary" onClick={() => { setShowAddAddress(true); setAddrLabel(''); setAddrDetail(''); }}>
+            <button className="btn btn-primary" onClick={() => { 
+              setShowAddAddress(true); 
+              setAddrLabel(''); 
+              setAddrDetail(''); 
+              setAddrLat(-6.200000); 
+              setAddrLng(106.816666);
+              if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition((pos) => {
+                  setAddrLat(pos.coords.latitude);
+                  setAddrLng(pos.coords.longitude);
+                });
+              }
+            }}>
               <Plus size={16} /> Tambah Alamat
             </button>
           )}
@@ -452,6 +526,87 @@ const CustomerProfile = () => {
                   style={{ minHeight: '80px' }} required
                 />
               </div>
+
+              {/* Koordinat & Map */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginTop: '4px' }}>
+                <div className="input-group" style={{ marginBottom: 0 }}>
+                  <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Latitude</label>
+                  <input
+                    type="number"
+                    step="any"
+                    className="input-field"
+                    placeholder="Latitude"
+                    value={addrLat !== null ? addrLat : ''}
+                    onChange={(e) => setAddrLat(e.target.value === '' ? null : parseFloat(e.target.value))}
+                    required
+                    style={{ height: '36px', fontSize: '0.8rem' }}
+                  />
+                </div>
+                <div className="input-group" style={{ marginBottom: 0 }}>
+                  <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Longitude</label>
+                  <input
+                    type="number"
+                    step="any"
+                    className="input-field"
+                    placeholder="Longitude"
+                    value={addrLng !== null ? addrLng : ''}
+                    onChange={(e) => setAddrLng(e.target.value === '' ? null : parseFloat(e.target.value))}
+                    required
+                    style={{ height: '36px', fontSize: '0.8rem' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ marginTop: '4px', marginBottom: '4px' }}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={handleGetGPSLocation}
+                  style={{
+                    width: '100%',
+                    marginBottom: '10px',
+                    fontSize: '0.78rem',
+                    minHeight: '36px',
+                    background: '#e0f2fe',
+                    color: '#0369a1',
+                    border: '1px solid #bae6fd',
+                    borderRadius: '8px',
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px'
+                  }}
+                >
+                  <Navigation size={14} />
+                  Gunakan GPS (Deteksi Lokasi Perangkat)
+                </button>
+
+                <div style={{ height: '180px', borderRadius: '12px', overflow: 'hidden', border: '1px solid #e2e8f0', zIndex: 1 }}>
+                  <MapContainer
+                    center={addrLat && addrLng ? [addrLat, addrLng] : [-6.200000, 106.816666]}
+                    zoom={13}
+                    key={`${addrLat}-${addrLng}`}
+                    style={{ height: '100%', width: '100%' }}
+                  >
+                    <TileLayer
+                      url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                      attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                    />
+                    <LocationPicker
+                      onLocationSelect={(latlng: any) => {
+                        setAddrLat(latlng.lat);
+                        setAddrLng(latlng.lng);
+                      }}
+                      position={addrLat && addrLng ? { lat: addrLat, lng: addrLng } : null}
+                    />
+                  </MapContainer>
+                </div>
+                <p style={{ fontSize: '0.65rem', fontWeight: 600, color: '#94a3b8', marginTop: '4px' }}>
+                  Klik pada peta untuk memindahkan pin lokasi alamat Anda.
+                </p>
+              </div>
+
               <div className="flex gap-2">
                 <button type="submit" className="btn btn-primary">
                   <Check size={14} /> {editingAddressId ? 'Simpan Perubahan' : 'Simpan Alamat'}
@@ -512,6 +667,11 @@ const CustomerProfile = () => {
                   <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
                     {addr.address}
                   </div>
+                  {addr.latitude !== null && addr.longitude !== null && (
+                    <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}>
+                      <Navigation size={10} style={{ transform: 'rotate(45deg)' }} /> {addr.latitude.toFixed(6)}, {addr.longitude.toFixed(6)}
+                    </div>
+                  )}
                 </div>
                 <div className="flex gap-1" style={{ flexShrink: 0 }}>
                   {!addr.isDefault && (
@@ -543,6 +703,31 @@ const CustomerProfile = () => {
           </div>
         )}
       </section>
+
+      {/* Logout Button Section for Mobile / Global */}
+      <button 
+        onClick={handleLogout}
+        className="btn"
+        style={{
+          width: '100%',
+          minHeight: '46px',
+          color: '#ef4444',
+          background: 'rgba(239, 68, 68, 0.08)',
+          border: '1px solid rgba(239, 68, 68, 0.2)',
+          borderRadius: 'var(--radius-md)',
+          fontWeight: 800,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '8px',
+          cursor: 'pointer',
+          marginTop: '10px',
+          marginBottom: '80px' // Add enough margin to clear the fixed bottom nav bar
+        }}
+      >
+        <LogOut size={18} />
+        Keluar (Logout)
+      </button>
     </div>
   );
 };

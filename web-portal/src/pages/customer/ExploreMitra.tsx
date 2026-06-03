@@ -68,6 +68,17 @@ const ExploreMitra = () => {
         });
         setMitras(mappedData);
         setFilteredMitras(mappedData);
+
+        // Fetch user default address coordinates
+        try {
+          const addrRes = await axios.get('/user/addresses');
+          const defaultAddr = (addrRes.data.data || []).find((a: any) => a.isDefault);
+          if (defaultAddr && defaultAddr.latitude && defaultAddr.longitude) {
+            setUserLocation({ lat: defaultAddr.latitude, lng: defaultAddr.longitude });
+          }
+        } catch (addrErr) {
+          console.error('Failed to fetch user default address for geolocation fallback:', addrErr);
+        }
       } catch (err) {
         console.error('Failed to fetch mitras', err);
       } finally {
@@ -169,7 +180,7 @@ const ExploreMitra = () => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '6px',
+          gap: '10px',
           background: userLocation
             ? 'rgba(59, 130, 246, 0.08)'
             : locationError
@@ -198,30 +209,28 @@ const ExploreMitra = () => {
               )}
             </span>
           </div>
-          {userLocation && (
-            <button
-              onClick={() => navigate('/customer/map', { state: { userLocation } })}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '4px 10px',
-                fontSize: '0.68rem',
-                fontWeight: 700,
-                color: '#3b82f6',
-                background: 'rgba(59, 130, 246, 0.1)',
-                border: '1px solid rgba(59, 130, 246, 0.2)',
-                borderRadius: '8px',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                transition: 'all 0.2s'
-              }}
-              title="Lihat di peta"
-            >
-              <Navigation size={12} />
-              Peta
-            </button>
-          )}
+          <button
+            onClick={() => navigate('/customer/map', { state: userLocation ? { userLocation } : undefined })}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              padding: '6px 12px',
+              fontSize: '0.74rem',
+              fontWeight: 800,
+              color: userLocation ? '#3b82f6' : '#ff6b2c',
+              background: userLocation ? 'rgba(59, 130, 246, 0.08)' : 'rgba(255, 107, 44, 0.08)',
+              border: userLocation ? '1px solid rgba(59, 130, 246, 0.2)' : '1px solid rgba(255, 107, 44, 0.2)',
+              borderRadius: '8px',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              transition: 'all 0.2s'
+            }}
+            title="Lihat Peta Bengkel"
+          >
+            <Navigation size={12} />
+            Lihat Peta
+          </button>
         </div>
         
         <h1 style={{ 
@@ -391,10 +400,10 @@ const ExploreMitra = () => {
           <p style={{ fontSize: '0.86rem', color: '#94a3b8', margin: 0 }}>Coba ganti kata kunci pencarian atau filter Anda.</p>
         </div>
       ) : (
-        /* 2-COLUMN GRID LIST */
+        /* RESPONSIVE GRID LIST */
         <div style={{ 
           display: 'grid', 
-          gridTemplateColumns: 'repeat(2, 1fr)', 
+          gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', 
           gap: '12px',
           width: '100%' 
         }}>

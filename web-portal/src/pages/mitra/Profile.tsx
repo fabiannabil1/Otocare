@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Camera, Save, Navigation } from 'lucide-react';
+import { Camera, Save, Navigation, LogOut } from 'lucide-react';
 import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
+import { useAuth } from '../../context/AuthContext';
 
 // Fix Leaflet marker icon
 const customIcon = L.icon({
@@ -26,6 +28,8 @@ const LocationPicker = ({ onLocationSelect, position }: any) => {
 };
 
 const MitraProfile = () => {
+  const navigate = useNavigate();
+  const { logout } = useAuth();
   const [isLoading, setIsLoading] = useState(true);
   
   // Profile Form State
@@ -37,6 +41,11 @@ const MitraProfile = () => {
   const [image, setImage] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
 
   const fetchProfile = async () => {
     try {
@@ -102,7 +111,7 @@ const MitraProfile = () => {
   }
 
   return (
-    <div className="animate-fade-in">
+    <div className="animate-fade-in" style={{ marginBottom: '80px' }}>
       <div className="card" style={{ border: '2px solid #000', padding: '32px' }}>
         <h1 style={{ borderBottom: '3px solid #000', margin: '0 0 32px 0', paddingBottom: '10px' }}>PROFIL BENGKEL</h1>
         
@@ -214,12 +223,32 @@ const MitraProfile = () => {
             </p>
           </div>
 
-          <div className="pt-8" style={{ borderTop: '2px solid #eee' }}>
+          <div className="pt-8" style={{ borderTop: '2px solid #eee', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <button 
               type="submit" className="btn btn-primary btn-full" 
               disabled={isUpdating} style={{ padding: '16px' }}
             >
               {isUpdating ? 'MEMPERBARUI...' : <><Save size={20} /> SIMPAN PERUBAHAN PROFIL</>}
+            </button>
+            
+            <button 
+              type="button" 
+              onClick={handleLogout}
+              className="btn btn-full" 
+              style={{ 
+                padding: '16px', 
+                color: '#ef4444', 
+                background: 'rgba(239, 68, 68, 0.08)', 
+                border: '1px solid rgba(239, 68, 68, 0.2)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                fontWeight: 800
+              }}
+            >
+              <LogOut size={20} />
+              KELUAR (LOGOUT)
             </button>
           </div>
         </form>

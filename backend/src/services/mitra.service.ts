@@ -293,12 +293,326 @@ export const assignMechanicToOrder = async (mitraId: string, orderId: string, me
 
   return prisma.order.update({
     where: { id: orderId },
-    data: { 
+    data: {
       driverId: mechanicId,
       status: 'DRIVER_ASSIGNED',
       statusHistory: {
         create: [{ status: 'DRIVER_ASSIGNED', notes: `Mekanik ${mechanic.name} ditugaskan oleh bengkel.` }]
       }
     }
+  });
+};
+
+// ========== PHASE 2: SERVICE WORKFLOW ENGINE ==========
+
+/**
+ * Confirm an order (PENDING → CONFIRMED).
+ * For SCHEDULE type, sets confirmedAt timestamp.
+ */
+export const confirmOrder = async (mitraId: string, orderId: string) => {
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, mitraId, status: { in: ['PENDING'] } },
+  });
+  if (!order) throw new Error('Order tidak ditemukan atau sudah dikonfirmasi sebelumnya.');
+
+  const updateData: any = {
+    status: 'CONFIRMED',
+    statusHistory: {
+      create: [{ status: 'CONFIRMED', notes: 'Order dikonfirmasi oleh bengkel.' }],
+    },
+  };
+
+  // Set confirmedAt for all confirmed orders
+  updateData.confirmedAt = new Date();
+
+  return prisma.order.update({
+    where: { id: orderId },
+    data: updateData,
+    include: { items: { include: { item: true } }, customer: { select: { name: true, phone: true } } },
+  });
+};
+
+/**
+ * Create jobs for each order item and assign mechanics.
+ * Transitions order to IN_PROGRESS if from AWAITING_APPROVAL or WAITING_APPROVAL.
+ */
+export const createOrderJobs = async (
+  mitraId: string,
+  orderId: string,
+  assignments: { orderItemId: string; mechanicId: string }[]
+) => {
+  // Validate order belongs to mitra
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, mitraId },
+    include: { items: true },
+  });
+  if (!order) throw new Error('Order tidak ditemukan atau bukan milik bengkel Anda.');
+
+  // Validate each orderItem and mechanic belong to this mitra
+  const jobs: any[] = [];
+  for (const assignment of assignments) {
+    // Verify orderItem belongs to this order
+    const orderItem = await prisma.orderItem.findFirst({
+      where: { id: assignment.orderItemId, orderId },
+    });
+    if (!orderItem) throw new Error(`Item order ${assignment.orderItemId} tidak ditemukan di order ini.`);
+
+    // Verify mechanic is managed by this mitra
+    const mechanic = await prisma.user.findFirst({
+      where: { id: assignment.mechanicId, managedByMitraId: mitraId, role: 'DRIVER' },
+    });
+    if (!mechanic) throw new Error(`Mekanik ${assignment.mechanicId} tidak valid atau bukan milik bengkel Anda.`);
+
+    const job = await prisma.job.create({
+      data: {
+        orderItemId: assignment.orderItemId,
+        mechanicId: assignment.mechanicId,
+        status: 'TODO',
+      },
+    });
+    jobs.push(job);
+  }
+
+  // Transition to IN_PROGRESS if currently AWAITING_APPROVAL or WAITING_APPROVAL
+  if (order.status === 'AWAITING_APPROVAL' || order.status === 'WAITING_APPROVAL') {
+    await prisma.order.update({
+      where: { id: orderId },
+      data: {
+        status: 'IN_PROGRESS',
+        statusHistory: {
+          create: [{ status: 'IN_PROGRESS', notes: 'Job dibuat dan pengerjaan dimulai.' }],
+        },
+      },
+    });
+
+    // Set startedAt on all created jobs
+    await prisma.job.updateMany({
+      where: { orderItem: { orderId }, startedAt: null },
+      data: { startedAt: new Date() },
+    });
+  }
+
+  return jobs;
+};
+
+/**
+ * Update a job's status (TODO → IN_PROGRESS → DONE).
+ * Sets timestamps and if all jobs for the order are DONE, transitions the order.
+ */
+export const updateJobStatus = async (
+  mitraId: string,
+  jobId: string,
+  status: 'TODO' | 'IN_PROGRESS' | 'DONE',
+  notes?: string
+) => {
+  // Find the job and verify ownership through order → mitra
+  const job = await prisma.job.findUnique({
+    where: { id: jobId },
+    include: {
+      orderItem: {
+        include: {
+          order: { select: { id: true, mitraId: true, status: true, serviceType: true } },
+        },
+      },
+    },
+  });
+
+  if (!job) throw new Error('Job tidak ditemukan.');
+  const jobOrder = (job as any).orderItem?.order;
+  if (!jobOrder || jobOrder.mitraId !== mitraId) {
+    throw new Error('Anda tidak memiliki akses ke job ini.');
+  }
+
+  // Validate job status transition
+  if (job.status === 'DONE') throw new Error('Job sudah selesai, tidak dapat diubah.');
+  if (status === 'TODO' && job.status !== 'TODO') throw new Error('Tidak dapat mengembalikan job ke TODO.');
+
+  const updateData: any = { status, notes };
+
+  if (status === 'IN_PROGRESS' && !job.startedAt) {
+    updateData.startedAt = new Date();
+  }
+  if (status === 'DONE') {
+    updateData.completedAt = new Date();
+  }
+
+  const updatedJob = await prisma.job.update({
+    where: { id: jobId },
+    data: updateData,
+  });
+
+  // Check if all jobs for this order are DONE
+  if (status === 'DONE') {
+    const orderId = jobOrder.id;
+    const incompleteJobs = await prisma.job.count({
+      where: {
+        orderItem: { orderId },
+        status: { not: 'DONE' },
+      },
+    });
+
+    if (incompleteJobs === 0) {
+      // All jobs done — auto-transition order to COMPLETED
+      await prisma.order.update({
+        where: { id: orderId },
+        data: {
+          status: 'COMPLETED',
+          statusHistory: {
+            create: [{ status: 'COMPLETED', notes: 'Semua pekerjaan telah selesai.' }],
+          },
+        },
+      });
+    }
+  }
+
+  return updatedJob;
+};
+
+/**
+ * Get all jobs for an order.
+ */
+export const getOrderJobs = async (mitraId: string, orderId: string) => {
+  // Validate ownership
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, mitraId },
+    select: { id: true },
+  });
+  if (!order) throw new Error('Order tidak ditemukan atau bukan milik bengkel Anda.');
+
+  return prisma.job.findMany({
+    where: { orderItem: { orderId } },
+    include: {
+      mechanic: { select: { id: true, name: true, phone: true } },
+      orderItem: { include: { item: true } },
+    },
+    orderBy: { orderItem: { item: { name: 'asc' } } },
+  });
+};
+
+/**
+ * Mark motorcycle as received at workshop.
+ * Transitions AT_MITRA → RECEIVED_AT_WORKSHOP.
+ */
+export const markReceived = async (mitraId: string, orderId: string) => {
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, mitraId, status: { in: ['AT_MITRA', 'DRIVER_ASSIGNED', 'CONFIRMED'] } },
+  });
+  if (!order) throw new Error('Order tidak ditemukan atau motor belum tiba di bengkel.');
+
+  return prisma.order.update({
+    where: { id: orderId },
+    data: {
+      status: 'RECEIVED_AT_WORKSHOP',
+      statusHistory: {
+        create: [{ status: 'RECEIVED_AT_WORKSHOP', notes: 'Bengkel mengonfirmasi penerimaan motor di workshop.' }],
+      },
+    },
+    include: { items: { include: { item: true } }, customer: { select: { name: true, phone: true } } },
+  });
+};
+
+/**
+ * Start the inspection process.
+ * Transitions to INSPECTING from RECEIVED_AT_WORKSHOP or RECEIVED_BY_MITRA.
+ */
+export const startInspection = async (mitraId: string, orderId: string) => {
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, mitraId, status: { in: ['RECEIVED_AT_WORKSHOP', 'RECEIVED_BY_MITRA'] } },
+  });
+  if (!order) throw new Error('Order tidak ditemukan atau motor belum diterima bengkel.');
+
+  return prisma.order.update({
+    where: { id: orderId },
+    data: {
+      status: 'INSPECTING',
+      statusHistory: {
+        create: [{ status: 'INSPECTING', notes: 'Bengkel memulai inspeksi motor.' }],
+      },
+    },
+    include: { items: { include: { item: true } }, customer: { select: { name: true, phone: true } } },
+  });
+};
+
+/**
+ * Complete service — transition to READY_FOR_PICKUP.
+ * For DROP_OFF type: validates all jobs done and AFTER photo exists.
+ */
+export const completeService = async (mitraId: string, orderId: string) => {
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, mitraId, status: { in: ['COMPLETED', 'IN_PROGRESS'] } },
+    include: { items: true },
+  });
+  if (!order) throw new Error('Order tidak ditemukan atau belum selesai dikerjakan.');
+
+  // Validate all jobs are DONE
+  const incompleteJobs = await prisma.job.count({
+    where: {
+      orderItem: { orderId },
+      status: { not: 'DONE' },
+    },
+  });
+  if (incompleteJobs > 0) {
+    throw new Error(`Masih ada ${incompleteJobs} pekerjaan yang belum selesai. Selesaikan semua job terlebih dahulu.`);
+  }
+
+  // Validate AFTER photo exists
+  const afterPhoto = await prisma.orderPhoto.findFirst({
+    where: { orderId, type: 'AFTER' },
+  });
+  if (!afterPhoto) {
+    throw new Error('Foto AFTER wajib diupload sebelum menyelesaikan order.');
+  }
+
+  return prisma.order.update({
+    where: { id: orderId },
+    data: {
+      status: 'READY_FOR_PICKUP',
+      estimatedCompletion: new Date(),
+      statusHistory: {
+        create: [{ status: 'READY_FOR_PICKUP', notes: 'Servis selesai. Motor siap diambil/diantar.' }],
+      },
+    },
+    include: { items: { include: { item: true } }, customer: { select: { name: true, phone: true } } },
+  });
+};
+
+/**
+ * Assign a driver for pickup or delivery.
+ */
+export const assignDriver = async (mitraId: string, orderId: string, driverId: string) => {
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, mitraId },
+  });
+  if (!order) throw new Error('Order tidak ditemukan atau bukan milik bengkel Anda.');
+
+  // Verify driver exists
+  const driver = await prisma.user.findFirst({
+    where: { id: driverId, role: 'DRIVER' },
+  });
+  if (!driver) throw new Error('Driver tidak ditemukan.');
+
+  // Determine target status based on current order status
+  let targetStatus = 'DRIVER_ASSIGNED';
+  if (order.status === 'COMPLETED' || order.status === 'READY_FOR_PICKUP') {
+    targetStatus = 'IN_DELIVERY';
+  }
+
+  return prisma.order.update({
+    where: { id: orderId },
+    data: {
+      driverId,
+      status: targetStatus as any,
+      statusHistory: {
+        create: [{
+          status: targetStatus as any,
+          notes: `Driver ${driver.name} ditugaskan${targetStatus === 'IN_DELIVERY' ? ' untuk pengantaran' : ''} oleh bengkel.`,
+        }],
+      },
+    },
+    include: {
+      items: { include: { item: true } },
+      customer: { select: { name: true, phone: true } },
+      driver: { select: { id: true, name: true, phone: true } },
+    },
   });
 };

@@ -24,6 +24,11 @@ router.get('/orders', authenticate, userCtrl.getMyOrders);
 router.get('/orders/:id', authenticate, userCtrl.getOrderDetail);
 router.post('/orders/:id/approve', authenticate, userCtrl.approveOrder);
 
+// === PHASE 2: APPROVAL & PHOTO (Customer) ===
+router.put('/orders/:orderId/approvals/:approvalId/respond', authenticate, userCtrl.respondApproval);
+router.get('/orders/:orderId/approvals', authenticate, userCtrl.getOrderApprovals);
+router.get('/orders/:orderId/photos', authenticate, userCtrl.getOrderPhotos);
+
 // === PROFILE (Protected) ===
 router.get('/profile', authenticate, userCtrl.getProfile);
 router.patch('/profile', authenticate, userCtrl.updateProfile);

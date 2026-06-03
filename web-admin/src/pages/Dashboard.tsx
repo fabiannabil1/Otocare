@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
   AlertCircle,
@@ -9,11 +9,26 @@ import {
   ShoppingBag,
   TrendingUp,
   Users,
+  Truck,
+  Package,
+  Store,
+  ShieldX,
+  XCircle,
 } from 'lucide-react';
+
+const currency = (value?: number) => `Rp ${(value || 0).toLocaleString('id-ID')}`;
+
+const getStatusClass = (status?: string) => {
+  if (status === 'FINISHED' || status === 'COMPLETED' || status === 'DELIVERED') return 'badge-success';
+  if (status === 'CANCELLED') return 'badge-danger';
+  if (status === 'PENDING' || status === 'WAITING_APPROVAL' || status === 'AWAITING_APPROVAL') return 'badge-warning';
+  return 'badge-progress';
+};
 
 const AdminDashboard = () => {
   const [stats, setStats] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const navigate = useNavigate();
 
   useEffect(() => {
     const fetchStats = async () => {
@@ -53,42 +68,126 @@ const AdminDashboard = () => {
         </Link>
       </section>
 
+      {/* Stats Cards Row — 5 cards */}
       <section className="dashboard-grid">
         <StatCard
           icon={<ShoppingBag size={22} />}
-          label="Total Order"
-          value={stats?.totalOrders || 0}
+          label="Total Order Hari Ini"
+          value={stats?.todayOrders || 0}
           tone="#3b82f6"
-          highlight={stats?.todayOrders > 0 ? `+${stats.todayOrders} hari ini` : 'Belum ada order baru'}
+          highlight="Order baru hari ini"
         />
         <StatCard
-          icon={<TrendingUp size={22} />}
-          label="Total Pendapatan"
-          value={`Rp ${(stats?.totalRevenue || 0).toLocaleString('id-ID')}`}
-          tone="#16a34a"
-          highlight={`+Rp ${(stats?.todayRevenue || 0).toLocaleString('id-ID')} hari ini`}
+          icon={<Activity size={22} />}
+          label="Total Order Aktif"
+          value={stats?.activeOrders || 0}
+          tone="#f59e0b"
+          highlight="Dalam proses"
         />
         <StatCard
-          icon={<Users size={22} />}
-          label="Mitra Bengkel"
+          icon={<XCircle size={22} />}
+          label="Order Dibatalkan"
+          value={stats?.cancelledOrders || 0}
+          tone="#dc2626"
+          highlight="Dibatalkan"
+        />
+        <StatCard
+          icon={<Store size={22} />}
+          label="Total Mitra"
           value={stats?.totalMitra || 0}
           tone="#8b5cf6"
-          highlight={`${stats?.activeMitra || 0} aktif`}
+          highlight={`${stats?.activeMitra || 0} aktif, ${stats?.suspendedMitra || 0} suspended`}
         />
         <StatCard
-          icon={<Users size={22} />}
-          label="Customer"
-          value={stats?.totalCustomers || 0}
+          icon={<Truck size={22} />}
+          label="Total Driver"
+          value={stats?.totalDrivers || 0}
           tone="#f97316"
-          highlight="Pengguna terdaftar"
+          highlight="Driver terdaftar"
         />
       </section>
 
+      {/* Mini Stats */}
       <section className="dashboard-grid">
         <MiniStatCard label="Pending" value={stats?.pendingOrders || 0} color="#f59e0b" icon={<Clock size={16} />} />
-        <MiniStatCard label="Dalam Proses" value={stats?.activeOrders || 0} color="#3b82f6" icon={<Activity size={16} />} />
         <MiniStatCard label="Selesai" value={stats?.completedOrders || 0} color="#16a34a" icon={<CheckCircle size={16} />} />
-        <MiniStatCard label="Mitra Aktif" value={stats?.activeMitra || 0} color="#8b5cf6" icon={<Users size={16} />} />
+        <MiniStatCard label="Customer" value={stats?.totalCustomers || 0} color="#3b82f6" icon={<Users size={16} />} />
+        <MiniStatCard label="Pendapatan" value={currency(stats?.totalRevenue)} color="#16a34a" icon={<TrendingUp size={16} />} />
+      </section>
+
+      {/* Mitra Status Overview */}
+      <section className="dashboard-grid">
+        <div className="soft-stat-card">
+          <div className="soft-icon" style={{ background: '#16a34a' }}>
+            <CheckCircle size={22} />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div className="soft-label">Mitra Aktif</div>
+            <div className="soft-value" style={{ color: '#16a34a' }}>{stats?.activeMitra || 0}</div>
+          </div>
+        </div>
+        <div className="soft-stat-card">
+          <div className="soft-icon" style={{ background: '#dc2626' }}>
+            <ShieldX size={22} />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div className="soft-label">Mitra Suspended</div>
+            <div className="soft-value" style={{ color: '#dc2626' }}>{stats?.suspendedMitra || 0}</div>
+          </div>
+        </div>
+      </section>
+
+      {/* Recent Orders Table */}
+      <section className="soft-card soft-card-pad">
+        <div className="flex justify-between items-center mb-4 gap-3">
+          <div>
+            <h2 className="soft-section-title">Order Terbaru</h2>
+            <p style={{ margin: 0 }}>10 order terakhir di platform.</p>
+          </div>
+        </div>
+
+        {stats?.recentOrders?.length > 0 ? (
+          <div className="table-scroll">
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
+              <thead>
+                <tr style={{ borderBottom: '2px solid var(--border-color)', textAlign: 'left' }}>
+                  <th style={{ padding: '10px 12px', fontWeight: 800, color: 'var(--text-muted)', fontSize: '0.72rem' }}>Ticket ID</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 800, color: 'var(--text-muted)', fontSize: '0.72rem' }}>Customer</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 800, color: 'var(--text-muted)', fontSize: '0.72rem' }}>Mitra</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 800, color: 'var(--text-muted)', fontSize: '0.72rem' }}>Status</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 800, color: 'var(--text-muted)', fontSize: '0.72rem', textAlign: 'right' }}>Total</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 800, color: 'var(--text-muted)', fontSize: '0.72rem' }}>Tanggal</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stats.recentOrders.map((order: any) => (
+                  <tr
+                    key={order.id}
+                    style={{ borderBottom: '1px solid var(--border-color)', cursor: 'pointer' }}
+                    onClick={() => navigate(`/orders/${order.id}`)}
+                    className="hover:bg-blue-50"
+                  >
+                    <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--brand-primary)' }}>{order.ticketId}</td>
+                    <td style={{ padding: '10px 12px' }}>{order.customer?.name || '-'}</td>
+                    <td style={{ padding: '10px 12px' }}>{order.mitra?.name || '-'}</td>
+                    <td style={{ padding: '10px 12px' }}>
+                      <span className={`badge ${getStatusClass(order.status)}`}>{order.status?.replaceAll('_', ' ')}</span>
+                    </td>
+                    <td style={{ padding: '10px 12px', fontWeight: 700, textAlign: 'right' }}>{currency(order.totalPrice)}</td>
+                    <td style={{ padding: '10px 12px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+                      {new Date(order.createdAt).toLocaleDateString('id-ID')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="text-center py-10">
+            <Package size={38} color="var(--text-muted)" className="mx-auto mb-3" />
+            <p style={{ margin: 0 }}>Belum ada order terbaru.</p>
+          </div>
+        )}
       </section>
 
       <section className="dashboard-grid-wide">
@@ -110,7 +209,7 @@ const AdminDashboard = () => {
             />
             <ProgressRow
               title="Pendapatan real-time"
-              value={`Rp ${(stats?.todayRevenue || 0).toLocaleString('id-ID')}`}
+              value={currency(stats?.todayRevenue)}
               color="#16a34a"
               progress={Math.min(100, ((stats?.todayRevenue || 0) / 1000000) * 100)}
             />

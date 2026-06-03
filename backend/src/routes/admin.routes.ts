@@ -31,4 +31,14 @@ router.put('/mitra/:id', adminCtrl.updateMitra);
 router.get('/drivers', adminCtrl.getAllDrivers);
 router.post('/drivers', adminCtrl.createDriver);
 
+// === MITRA DRIVER MANAGEMENT ===
+router.get('/mitra/:mitraId/drivers', adminCtrl.getMitraDrivers);
+router.post('/mitra/:mitraId/drivers', adminCtrl.addDriverToMitra);
+router.delete('/mitra/:mitraId/drivers/:driverId', adminCtrl.removeDriverFromMitra);
+
+// === MITRA MECHANIC MANAGEMENT ===
+router.get('/mitra/:mitraId/mechanics', adminCtrl.getMitraMechanics);
+router.post('/mitra/:mitraId/mechanics', adminCtrl.addMechanicToMitra);
+router.put('/mitra/:mitraId/mechanics/:mechanicId', adminCtrl.updateMechanicStatus);
+
 export default router;

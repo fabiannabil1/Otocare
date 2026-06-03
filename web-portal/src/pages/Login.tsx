@@ -30,6 +30,7 @@ const Login = () => {
       // Redirect berdasarkan role
       if (roleType === 'USER') {
         if (userData.role === 'DRIVER') navigate('/driver');
+        else if (userData.role === 'MECHANIC') navigate('/mechanic');
         else navigate('/customer');
       } else {
         navigate('/mitra');

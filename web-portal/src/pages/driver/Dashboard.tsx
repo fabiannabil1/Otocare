@@ -1,225 +1,610 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
-import { MapPin, Phone, User, Navigation, CheckCircle, Package, AlertCircle, Bell, Clock, Truck } from 'lucide-react';
+import {
+  MapPin, Phone, Navigation, CheckCircle, AlertCircle,
+  Clock, Truck, Upload, RefreshCw, Circle, History,
+  User, Bike, Wrench, Home
+} from 'lucide-react';
 
-const DriverDashboard = () => {
-  const [jobs, setJobs] = useState<any[]>([]);
+// ─────────────────── Types ───────────────────
+interface OrderPhoto { id: string; type: string; photoUrl: string; }
+interface OrderItem { id: string; item: { id: string; name: string; price: number }; }
+interface Vehicle { id: string; plateNumber: string; brand: string; model: string; year: number; color: string; }
+interface CustomerData { id: string; name: string; phone: string; }
+interface MitraData { id: string; name: string; address: string; imageUrl?: string; }
+
+interface DriverOrder {
+  id: string;
+  ticketId: string;
+  status: string;
+  pickupAddress: string;
+  complaint?: string;
+  createdAt: string;
+  customer: CustomerData;
+  vehicle: Vehicle;
+  mitra: MitraData;
+  items: OrderItem[];
+  photos: OrderPhoto[];
+}
+
+type DriverStatus = 'AVAILABLE' | 'BUSY' | 'OFFLINE';
+type TabKey = 'pickup' | 'monitoring' | 'delivery' | 'history';
+
+// ─────────────────── Status helpers ───────────────────
+const STATUS_META: Record<string, { label: string; color: string; bg: string }> = {
+  DRIVER_ASSIGNED:       { label: 'Menunggu Diterima', color: '#f59e0b', bg: '#fffbeb' },
+  PICKUP_READY:          { label: 'Siap Jemput',       color: '#2563eb', bg: '#eff6ff' },
+  IN_TRANSIT_TO_WORKSHOP:{ label: 'Menuju Bengkel',    color: '#7c3aed', bg: '#f5f3ff' },
+  RECEIVED_AT_WORKSHOP:  { label: 'Di Bengkel',        color: '#0891b2', bg: '#ecfeff' },
+  INSPECTING:            { label: 'Inspeksi',           color: '#0891b2', bg: '#ecfeff' },
+  AWAITING_APPROVAL:     { label: 'Tunggu ACC',        color: '#ea580c', bg: '#fff7ed' },
+  IN_PROGRESS:           { label: 'Servis',             color: '#2563eb', bg: '#eff6ff' },
+  READY_FOR_PICKUP:      { label: 'Siap Antar',         color: '#16a34a', bg: '#f0fdf4' },
+  IN_DELIVERY:           { label: 'Pengantaran',        color: '#7c3aed', bg: '#f5f3ff' },
+  DELIVERED:             { label: 'Selesai',            color: '#16a34a', bg: '#f0fdf4' },
+  FINISHED:              { label: 'Selesai',            color: '#16a34a', bg: '#f0fdf4' },
+};
+
+const DRIVER_STATUS_COLOR: Record<DriverStatus, string> = {
+  AVAILABLE: '#16a34a',
+  BUSY: '#f59e0b',
+  OFFLINE: '#9ca3af',
+};
+
+// ─────────────────── Component ───────────────────
+const DriverDashboard: React.FC = () => {
+  const [orders, setOrders] = useState<DriverOrder[]>([]);
+  const [history, setHistory] = useState<DriverOrder[]>([]);
+  const [driverStatus, setDriverStatus] = useState<DriverStatus>('AVAILABLE');
   const [isLoading, setIsLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<TabKey>('pickup');
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const photoTypeRef = useRef<'pickup' | 'delivery' | null>(null);
+  const photoOrderIdRef = useRef<string | null>(null);
 
-  const fetchJobs = async () => {
+  // ── Fetch data ──
+  const fetchOrders = useCallback(async () => {
     try {
-      const res = await axios.get('/user/orders');
-      // All statuses where the driver is still "owning" the task
-      const activeStatuses = [
-        'DRIVER_ASSIGNED', 'ARRIVED_AT_PICKUP', 'AT_MITRA', 
-        'IN_PROGRESS', 'WAITING_APPROVAL', 'COMPLETED', 'DELIVERING'
-      ];
-      setJobs(res.data.data.filter((o: any) => activeStatuses.includes(o.status)));
+      const [ordersRes, profileRes] = await Promise.all([
+        axios.get('/driver/orders'),
+        axios.get('/driver/profile'),
+      ]);
+      setOrders(ordersRes.data.data || []);
+      if (profileRes.data.data?.driverStatus) {
+        setDriverStatus(profileRes.data.data.driverStatus as DriverStatus);
+      }
     } catch (err) {
-      console.error('Failed to fetch driver jobs', err);
+      console.error('Failed to fetch driver data', err);
     } finally {
       setIsLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchJobs();
-    // Poll for new tasks every 30 seconds
-    const interval = setInterval(fetchJobs, 30000);
-    return () => clearInterval(interval);
   }, []);
 
-  const handleUpdateStatus = async (orderId: string, currentStatus: string) => {
-    let nextStatus = '';
-    let confirmMsg = '';
-
-    if (currentStatus === 'DRIVER_ASSIGNED') {
-      nextStatus = 'ARRIVED_AT_PICKUP';
-      confirmMsg = 'Konfirmasi Anda sudah tiba di lokasi penjemputan customer?';
-    } else if (currentStatus === 'ARRIVED_AT_PICKUP') {
-      nextStatus = 'AT_MITRA';
-      confirmMsg = 'Konfirmasi motor sudah Anda terima dan sekarang sudah tiba di Bengkel?';
-    } else if (currentStatus === 'COMPLETED') {
-      nextStatus = 'DELIVERING';
-      confirmMsg = 'Mulai antar motor kembali ke pelanggan?';
-    } else if (currentStatus === 'DELIVERING') {
-      nextStatus = 'FINISHED';
-      confirmMsg = 'Konfirmasi motor sudah diterima kembali oleh pelanggan?';
-    }
-
-    if (nextStatus && !window.confirm(confirmMsg)) return;
-
+  const fetchHistory = useCallback(async () => {
     try {
-      await axios.patch(`/user/orders/${orderId}/driver-status`, { status: nextStatus });
-      alert('Status berhasil diperbarui!');
-      fetchJobs();
+      const res = await axios.get('/driver/history');
+      setHistory(res.data.data || []);
+    } catch (err) {
+      console.error('Failed to fetch driver history', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchOrders();
+    const interval = setInterval(fetchOrders, 30000);
+    return () => clearInterval(interval);
+  }, [fetchOrders]);
+
+  useEffect(() => {
+    if (activeTab === 'history') fetchHistory();
+  }, [activeTab, fetchHistory]);
+
+  // ── Categorize orders ──
+  const pickupOrders = orders.filter(o =>
+    o.status === 'DRIVER_ASSIGNED' || o.status === 'PICKUP_READY' || o.status === 'IN_TRANSIT_TO_WORKSHOP'
+  );
+  const monitoringOrders = orders.filter(o =>
+    ['RECEIVED_AT_WORKSHOP', 'INSPECTING', 'AWAITING_APPROVAL', 'IN_PROGRESS', 'READY_FOR_PICKUP'].includes(o.status)
+  );
+  const deliveryOrders = orders.filter(o => o.status === 'IN_DELIVERY');
+
+  // ── Actions ──
+  const callApi = async (fn: () => Promise<any>, loadingKey: string) => {
+    setActionLoading(loadingKey);
+    try {
+      await fn();
+      await fetchOrders();
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Gagal update status');
+      alert(err.response?.data?.error || 'Gagal menjalankan aksi.');
+    } finally {
+      setActionLoading(null);
     }
   };
 
-  const pickupTasks = jobs.filter(j => j.status === 'DRIVER_ASSIGNED' || j.status === 'ARRIVED_AT_PICKUP');
-  const inWorkshopTasks = jobs.filter(j => j.status === 'AT_MITRA' || j.status === 'IN_PROGRESS' || j.status === 'WAITING_APPROVAL');
-  const deliveryTasks = jobs.filter(j => j.status === 'COMPLETED' || j.status === 'DELIVERING');
+  const handleAcceptPickup = (orderId: string) =>
+    callApi(() => axios.put(`/driver/orders/${orderId}/accept-pickup`), `accept-${orderId}`);
+
+  const handleArrivedWorkshop = (orderId: string) =>
+    callApi(() => axios.put(`/driver/orders/${orderId}/arrived-workshop`), `arrived-${orderId}`);
+
+  const handleAcceptDelivery = (orderId: string) =>
+    callApi(() => axios.put(`/driver/orders/${orderId}/accept-delivery`), `delivery-${orderId}`);
+
+  // ── Photo upload ──
+  const openPhotoUpload = (orderId: string, type: 'pickup' | 'delivery') => {
+    photoOrderIdRef.current = orderId;
+    photoTypeRef.current = type;
+    fileInputRef.current?.click();
+  };
+
+  const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !photoOrderIdRef.current || !photoTypeRef.current) return;
+
+    const orderId = photoOrderIdRef.current;
+    const type = photoTypeRef.current;
+    const endpoint = type === 'pickup'
+      ? `/driver/orders/${orderId}/pickup-photo`
+      : `/driver/orders/${orderId}/delivery-photo`;
+
+    setUploadingPhoto(orderId);
+    try {
+      const formData = new FormData();
+      formData.append('photo', file);
+      await axios.post(endpoint, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      await fetchOrders();
+      if (type === 'delivery') await fetchHistory();
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Gagal upload foto.');
+    } finally {
+      setUploadingPhoto(null);
+      // Reset file input
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  // ── Driver status toggle ──
+  const handleStatusChange = async (status: DriverStatus) => {
+    try {
+      await axios.put('/driver/status', { status });
+      setDriverStatus(status);
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Gagal update status.');
+    }
+  };
+
+  // ── Time ago helper ──
+  const timeAgo = (dateStr: string) => {
+    const diff = Date.now() - new Date(dateStr).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 60) return `${mins}m lalu`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}j lalu`;
+    return `${Math.floor(hrs / 24)}h lalu`;
+  };
+
+  // ── Loading state ──
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <RefreshCw size={28} className="animate-spin" style={{ color: 'var(--brand-primary)' }} />
+      </div>
+    );
+  }
+
+  // ─────────────────── RENDER ───────────────────
 
   return (
-    <div className="animate-fade-in">
-      <div className="mb-6">
-        <h1 style={{ borderBottom: '3px solid #000', margin: 0, paddingBottom: '10px' }}>PANEL PETUGAS LAPANGAN</h1>
-        <p style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', marginTop: '8px' }}>
-          Tanggung jawab tugas Anda dari penjemputan hingga unit diterima kembali oleh pelanggan
-        </p>
+    <div>
+      {/* ── Header with Driver Status ── */}
+      <div className="dashboard-hero mb-6">
+        <div>
+          <div className="dashboard-eyebrow">DRIVER PANEL</div>
+          <h1 className="dashboard-title">Panel Tugas</h1>
+          <p className="dashboard-subtitle">Kelola penjemputan, pemantauan servis, dan pengantaran motor</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)' }}>STATUS:</span>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            {(['AVAILABLE', 'BUSY', 'OFFLINE'] as DriverStatus[]).map(s => (
+              <button
+                key={s}
+                onClick={() => handleStatusChange(s)}
+                style={{
+                  padding: '6px 14px',
+                  borderRadius: 'var(--radius-sm)',
+                  border: driverStatus === s ? `2px solid ${DRIVER_STATUS_COLOR[s]}` : '1px solid var(--border-color)',
+                  background: driverStatus === s ? DRIVER_STATUS_COLOR[s] + '18' : '#fff',
+                  color: driverStatus === s ? DRIVER_STATUS_COLOR[s] : 'var(--text-muted)',
+                  fontWeight: 800,
+                  fontSize: '0.72rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <Circle size={8} fill={DRIVER_STATUS_COLOR[s]} color={DRIVER_STATUS_COLOR[s]} />
+                {s === 'AVAILABLE' ? 'SIAP' : s === 'BUSY' ? 'SIBUK' : 'OFFLINE'}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
-      {isLoading ? (
-        <p style={{ fontWeight: 800 }}>MEMUAT DATA TUGAS...</p>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '40px' }}>
-          
-          {/* PHASE 1: PICKUP */}
-          <section>
-            <div className="flex items-center gap-2 mb-4">
-               <Bell size={20} color={pickupTasks.length > 0 ? '#ff5e00' : '#888'} />
-               <h2 style={{ fontSize: '1.1rem', margin: 0, border: 'none' }}>TAHAP 1: PENJEMPUTAN UNIT</h2>
-               {pickupTasks.length > 0 && <span className="badge badge-danger" style={{ borderRadius: '50%', width: '20px', height: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>{pickupTasks.length}</span>}
+      {/* ── Hidden file input ── */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        style={{ display: 'none' }}
+        onChange={handlePhotoSelected}
+      />
+
+      {/* ── Tab Navigation ── */}
+      <div style={{ display: 'flex', gap: '0', marginBottom: '24px', borderBottom: '2px solid var(--border-color)' }}>
+        {([
+          { key: 'pickup' as TabKey, icon: <MapPin size={16} />, label: 'Penjemputan', count: pickupOrders.length },
+          { key: 'monitoring' as TabKey, icon: <Wrench size={16} />, label: 'Monitoring', count: monitoringOrders.length },
+          { key: 'delivery' as TabKey, icon: <Truck size={16} />, label: 'Pengantaran', count: deliveryOrders.length },
+          { key: 'history' as TabKey, icon: <History size={16} />, label: 'Riwayat', count: null },
+        ] as const).map(tab => (
+          <button
+            key={tab.key}
+            onClick={() => setActiveTab(tab.key)}
+            style={{
+              padding: '12px 24px',
+              border: 'none',
+              borderBottom: activeTab === tab.key ? '3px solid var(--brand-primary)' : '3px solid transparent',
+              background: 'transparent',
+              color: activeTab === tab.key ? 'var(--brand-primary)' : 'var(--text-muted)',
+              fontWeight: 800,
+              fontSize: '0.82rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              transition: 'all 0.15s ease',
+              marginBottom: '-2px',
+            }}
+          >
+            {tab.icon}
+            {tab.label}
+            {tab.count !== null && tab.count > 0 && (
+              <span style={{
+                background: 'var(--brand-primary)',
+                color: '#fff',
+                borderRadius: '99px',
+                minWidth: '20px',
+                height: '20px',
+                fontSize: '0.65rem',
+                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '0 6px',
+              }}>
+                {tab.count}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* ── TAB 1: PICKUP ── */}
+      {activeTab === 'pickup' && (
+        <div className="soft-list">
+          {pickupOrders.length === 0 ? (
+            <div className="text-center py-10" style={{ color: 'var(--text-muted)', fontWeight: 700 }}>
+              Tidak ada tugas penjemputan saat ini.
             </div>
+          ) : (
+            pickupOrders.map(order => {
+              const meta = STATUS_META[order.status] || { label: order.status, color: '#888', bg: '#f9f9f9' };
+              const isAccepting = actionLoading === `accept-${order.id}`;
+              const isPhotoUploading = uploadingPhoto === order.id;
+              const isArriving = actionLoading === `arrived-${order.id}`;
 
-            {pickupTasks.length === 0 ? (
-              <div className="card text-center py-10" style={{ border: '2px dashed #ccc', background: '#f9f9f9' }}>
-                <p style={{ fontSize: '0.8rem', fontWeight: 700, color: '#999' }}>TIDAK ADA TUGAS PENJEMPUTAN</p>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                {pickupTasks.map(job => (
-                  <div key={job.id} className="card" style={{ border: `3px solid ${job.status === 'ARRIVED_AT_PICKUP' ? 'var(--success)' : '#ff5e00'}`, background: job.status === 'ARRIVED_AT_PICKUP' ? '#f6fff9' : '#fff9f5' }}>
-                    <div className="flex justify-between items-center mb-4">
-                      <div className="flex items-center gap-2">
-                        {job.status === 'ARRIVED_AT_PICKUP' ? <CheckCircle size={18} color="var(--success)" /> : <AlertCircle size={18} color="#ff5e00" />}
-                        <span style={{ fontWeight: 900, fontSize: '1.1rem' }}>{job.ticketId}</span>
+              return (
+                <div key={order.id} className="soft-list-card" style={{ borderLeft: `4px solid ${meta.color}` }}>
+                  {/* Header */}
+                  <div className="flex justify-between items-center mb-3">
+                    <div className="flex items-center gap-2">
+                      <span style={{ fontWeight: 900, fontSize: '0.95rem' }}>{order.ticketId}</span>
+                      <span className="badge" style={{ background: meta.bg, color: meta.color }}>
+                        {meta.label}
+                      </span>
+                    </div>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+                      ⏱ {timeAgo(order.createdAt)}
+                    </span>
+                  </div>
+
+                  {/* Info grid */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
+                    <div>
+                      <div style={{ fontSize: '0.65rem', fontWeight: 800, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                        <User size={12} style={{ display: 'inline', marginRight: '4px' }} />
+                        CUSTOMER
                       </div>
-                      <div className="badge" style={{ background: job.status === 'ARRIVED_AT_PICKUP' ? 'var(--success)' : '#ff5e00', color: '#fff' }}>
-                        {job.status === 'ARRIVED_AT_PICKUP' ? 'SUDAH DI LOKASI' : 'JEMPUT SEKARANG'}
+                      <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>{order.customer?.name}</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{order.customer?.phone}</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                        <MapPin size={11} style={{ display: 'inline', marginRight: '2px' }} />
+                        {order.pickupAddress}
                       </div>
                     </div>
-                    
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
-                       <div>
-                          <div style={{ fontSize: '0.65rem', fontWeight: 900, color: '#888' }}>LOKASI PELANGGAN</div>
-                          <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>{job.customer?.name.toUpperCase()}</div>
-                          <div style={{ fontSize: '0.8rem', fontWeight: 700, marginTop: '4px' }}>{job.pickupAddress}</div>
-                       </div>
-                       <div>
-                          <div style={{ fontSize: '0.65rem', fontWeight: 900, color: '#888' }}>UNIT MOTOR</div>
-                          <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>{job.vehicle?.plateNumber}</div>
-                          <div style={{ fontSize: '0.8rem', color: '#666', fontWeight: 600 }}>{job.vehicle?.brand} - {job.vehicle?.model}</div>
-                       </div>
+                    <div>
+                      <div style={{ fontSize: '0.65rem', fontWeight: 800, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                        <Bike size={12} style={{ display: 'inline', marginRight: '4px' }} />
+                        MOTOR
+                      </div>
+                      <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>{order.vehicle?.plateNumber}</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                        {order.vehicle?.brand} {order.vehicle?.model} ({order.vehicle?.year})
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                        <Home size={11} style={{ display: 'inline', marginRight: '2px' }} />
+                        {order.mitra?.name}
+                      </div>
                     </div>
+                  </div>
 
-                    <div className="flex gap-3">
-                      {job.status === 'DRIVER_ASSIGNED' ? (
-                        <button 
-                          className="btn btn-primary flex-1" 
-                          style={{ padding: '12px', fontWeight: 900 }}
-                          onClick={() => handleUpdateStatus(job.id, job.status)}
-                        >
-                          SAYA SUDAH DI LOKASI PENJEMPUTAN
-                        </button>
-                      ) : (
-                        <button 
-                          className="btn flex-1" 
-                          style={{ padding: '12px', fontWeight: 900, background: 'var(--success)', color: '#fff', border: 'none' }}
-                          onClick={() => handleUpdateStatus(job.id, job.status)}
-                        >
-                          UNIT DITERIMA & TIBA DI BENGKEL
-                        </button>
-                      )}
-                      <a 
-                        href={`https://wa.me/${job.customer?.phone}`} 
-                        target="_blank" rel="noreferrer"
-                        className="btn btn-secondary"
-                        style={{ padding: '12px' }}
+                  {/* Action buttons */}
+                  <div className="flex gap-3 flex-wrap">
+                    {order.status === 'DRIVER_ASSIGNED' && (
+                      <button
+                        className="btn btn-primary flex-1"
+                        disabled={isAccepting}
+                        onClick={() => handleAcceptPickup(order.id)}
                       >
-                        <Phone size={18} />
-                      </a>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+                        {isAccepting ? <RefreshCw size={16} className="animate-spin" /> : <CheckCircle size={16} />}
+                        TERIMA PESANAN
+                      </button>
+                    )}
 
-          {/* PHASE 2: AT WORKSHOP (MONITORING) */}
-          <section>
-            <div className="flex items-center gap-2 mb-4">
-               <Clock size={20} color="#888" />
-               <h2 style={{ fontSize: '1.1rem', margin: 0, border: 'none', color: '#888' }}>TAHAP 2: PROSES DI BENGKEL (MONITORING)</h2>
-            </div>
-            
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-               {inWorkshopTasks.length === 0 ? (
-                 <p style={{ fontSize: '0.75rem', color: '#aaa', fontStyle: 'italic' }}>Tidak ada motor pengerjaan Anda di bengkel.</p>
-               ) : (
-                 inWorkshopTasks.map(job => (
-                   <div key={job.id} style={{ background: '#eee', padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: '1px solid #ddd' }}>
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: '0.8rem' }}>{job.ticketId} - {job.vehicle?.plateNumber}</div>
-                        <div style={{ fontSize: '0.6rem', color: '#666', fontWeight: 700 }}>PEMILIK: {job.customer?.name.toUpperCase()}</div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="badge" style={{ background: '#888', color: '#fff', fontSize: '0.6rem' }}>
-                          {job.status === 'WAITING_APPROVAL' ? 'MENUNGGU ACC BIAYA' : 'SEDANG DISERVIS'}
-                        </span>
-                      </div>
-                   </div>
-                 ))
-               )}
-            </div>
-          </section>
+                    {(order.status === 'PICKUP_READY') && (
+                      <>
+                        <button
+                          className="btn btn-primary flex-1"
+                          disabled={isPhotoUploading}
+                          onClick={() => openPhotoUpload(order.id, 'pickup')}
+                        >
+                          {isPhotoUploading ? <RefreshCw size={16} className="animate-spin" /> : <Upload size={16} />}
+                          KONFIRMASI JEMPUT (FOTO)
+                        </button>
+                      </>
+                    )}
 
-          {/* PHASE 3: DELIVERY */}
-          <section>
-            <div className="flex items-center gap-2 mb-4">
-               <Truck size={20} color="#000" />
-               <h2 style={{ fontSize: '1.1rem', margin: 0, border: 'none' }}>TAHAP 3: PENGANTARAN KE PELANGGAN</h2>
-            </div>
+                    {order.status === 'IN_TRANSIT_TO_WORKSHOP' && (
+                      <button
+                        className="btn btn-primary flex-1"
+                        disabled={isArriving}
+                        onClick={() => handleArrivedWorkshop(order.id)}
+                      >
+                        {isArriving ? <RefreshCw size={16} className="animate-spin" /> : <Navigation size={16} />}
+                        SUDAH SAMPAI BENGKEL
+                      </button>
+                    )}
 
-            {deliveryTasks.length === 0 ? (
-              <div className="card text-center py-10" style={{ border: '2px dashed #ccc' }}>
-                <p style={{ fontSize: '0.8rem', fontWeight: 700, color: '#999' }}>BELUM ADA UNIT SIAP ANTAR</p>
-              </div>
-            ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))', gap: '20px' }}>
-                {deliveryTasks.map(job => (
-                  <div key={job.id} className="card" style={{ border: '3px solid #000', background: '#fff' }}>
-                    <div className="flex justify-between items-center mb-4">
-                      <span style={{ fontWeight: 900 }}>{job.ticketId}</span>
-                      <span className="badge" style={{ background: 'var(--brand-primary)', color: '#000' }}>SIAP ANTAR</span>
-                    </div>
-                    
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '20px' }}>
-                       <div>
-                          <div style={{ fontSize: '0.65rem', fontWeight: 900, color: '#888' }}>ALAMAT TUJUAN</div>
-                          <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>{job.pickupAddress}</div>
-                       </div>
-                       <div>
-                          <div style={{ fontSize: '0.65rem', fontWeight: 900, color: '#888' }}>CUSTOMER</div>
-                          <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>{job.customer?.name.toUpperCase()} ({job.customer?.phone})</div>
-                       </div>
-                    </div>
-
-                    <button 
-                      className="btn btn-primary btn-full"
-                      style={{ padding: '12px', fontWeight: 900 }}
-                      onClick={() => handleUpdateStatus(job.id, job.status)}
+                    <a
+                      href={`https://wa.me/${order.customer?.phone?.replace(/\D/g, '')}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-secondary"
+                      style={{ padding: '10px 14px' }}
                     >
-                      {job.status === 'COMPLETED' ? 'MULAI ANTAR SEKARANG' : 'KONFIRMASI DITERIMA PELANGGAN'}
-                    </button>
+                      <Phone size={16} />
+                    </a>
                   </div>
-                ))}
-              </div>
-            )}
-          </section>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
 
+      {/* ── TAB 2: MONITORING ── */}
+      {activeTab === 'monitoring' && (
+        <div className="soft-list">
+          {monitoringOrders.length === 0 ? (
+            <div className="text-center py-10" style={{ color: 'var(--text-muted)', fontWeight: 700 }}>
+              Tidak ada motor di bengkel saat ini.
+            </div>
+          ) : (
+            monitoringOrders.map(order => {
+              const meta = STATUS_META[order.status] || { label: order.status, color: '#888', bg: '#f9f9f9' };
+              const isReady = order.status === 'READY_FOR_PICKUP';
+              const isDelivering = actionLoading === `delivery-${order.id}`;
+
+              // Progress steps
+              const progressSteps = [
+                { label: 'Diterima', done: true },
+                { label: 'Inspeksi', done: ['INSPECTING', 'AWAITING_APPROVAL', 'IN_PROGRESS', 'READY_FOR_PICKUP'].includes(order.status) },
+                { label: 'ACC Biaya', done: ['AWAITING_APPROVAL', 'IN_PROGRESS', 'READY_FOR_PICKUP'].includes(order.status) },
+                { label: 'Servis', done: ['IN_PROGRESS', 'READY_FOR_PICKUP'].includes(order.status) },
+                { label: 'Siap', done: isReady },
+              ];
+
+              return (
+                <div key={order.id} className="soft-list-card" style={{ borderLeft: `4px solid ${meta.color}` }}>
+                  <div className="flex justify-between items-center mb-3">
+                    <div className="flex items-center gap-2">
+                      <span style={{ fontWeight: 900, fontSize: '0.95rem' }}>{order.ticketId}</span>
+                      <span className="badge" style={{ background: meta.bg, color: meta.color }}>
+                        {meta.label}
+                      </span>
+                    </div>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
+                      {order.vehicle?.plateNumber} | {order.customer?.name}
+                    </span>
+                  </div>
+
+                  {/* Progress bar */}
+                  <div style={{ marginBottom: '16px' }}>
+                    <div style={{ fontSize: '0.65rem', fontWeight: 800, color: 'var(--text-muted)', marginBottom: '8px' }}>
+                      PROGRESS SERVIS
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                      {progressSteps.map((step, i) => (
+                        <React.Fragment key={step.label}>
+                          {i > 0 && (
+                            <div style={{
+                              flex: '1 0 14px',
+                              minWidth: '14px',
+                              maxWidth: '30px',
+                              height: '3px',
+                              background: step.done ? 'var(--brand-primary)' : 'var(--border-color)',
+                              borderRadius: '2px',
+                              transition: 'background 0.3s',
+                            }} />
+                          )}
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            padding: '4px 8px',
+                            borderRadius: 'var(--radius-sm)',
+                            background: step.done ? 'var(--brand-primary)' + '14' : 'transparent',
+                            color: step.done ? 'var(--brand-primary)' : 'var(--text-muted)',
+                            fontSize: '0.65rem',
+                            fontWeight: 800,
+                            whiteSpace: 'nowrap',
+                          }}>
+                            <Circle size={8} fill={step.done ? 'var(--brand-primary)' : 'transparent'} color={step.done ? 'var(--brand-primary)' : 'var(--border-color)'} />
+                            {step.label}
+                          </div>
+                        </React.Fragment>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Mitra info */}
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600, marginBottom: '12px' }}>
+                    <Wrench size={12} style={{ display: 'inline', marginRight: '4px' }} />
+                    {order.mitra?.name} — Motor sedang diservis di bengkel
+                  </div>
+
+                  {/* Antar kembali button */}
+                  {isReady && (
+                    <button
+                      className="btn btn-primary"
+                      disabled={isDelivering}
+                      onClick={() => handleAcceptDelivery(order.id)}
+                    >
+                      {isDelivering ? <RefreshCw size={16} className="animate-spin" /> : <Truck size={16} />}
+                      ANTAR KEMBALI
+                    </button>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* ── TAB 3: DELIVERY ── */}
+      {activeTab === 'delivery' && (
+        <div className="soft-list">
+          {deliveryOrders.length === 0 ? (
+            <div className="text-center py-10" style={{ color: 'var(--text-muted)', fontWeight: 700 }}>
+              Tidak ada tugas pengantaran saat ini.
+            </div>
+          ) : (
+            deliveryOrders.map(order => {
+              const isPhotoUploading = uploadingPhoto === order.id;
+              return (
+                <div key={order.id} className="soft-list-card" style={{ borderLeft: '4px solid var(--brand-primary)' }}>
+                  <div className="flex justify-between items-center mb-3">
+                    <div className="flex items-center gap-2">
+                      <span style={{ fontWeight: 900, fontSize: '0.95rem' }}>{order.ticketId}</span>
+                      <span className="badge" style={{ background: '#f5f3ff', color: '#7c3aed' }}>
+                        PENGANTARAN
+                      </span>
+                    </div>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+                      ⏱ {timeAgo(order.createdAt)}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
+                    <div>
+                      <div style={{ fontSize: '0.65rem', fontWeight: 800, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                        <User size={12} style={{ display: 'inline', marginRight: '4px' }} />
+                        TUJUAN PENGANTARAN
+                      </div>
+                      <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>{order.customer?.name}</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{order.customer?.phone}</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                        <MapPin size={11} style={{ display: 'inline', marginRight: '2px' }} />
+                        {order.pickupAddress}
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.65rem', fontWeight: 800, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                        <Bike size={12} style={{ display: 'inline', marginRight: '4px' }} />
+                        MOTOR
+                      </div>
+                      <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>{order.vehicle?.plateNumber}</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                        {order.vehicle?.brand} {order.vehicle?.model}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    className="btn btn-primary"
+                    disabled={isPhotoUploading}
+                    onClick={() => openPhotoUpload(order.id, 'delivery')}
+                  >
+                    {isPhotoUploading ? <RefreshCw size={16} className="animate-spin" /> : <Upload size={16} />}
+                    KONFIRMASI SAMPAI (FOTO)
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* ── TAB 4: HISTORY ── */}
+      {activeTab === 'history' && (
+        <div className="soft-list">
+          {history.length === 0 ? (
+            <div className="text-center py-10" style={{ color: 'var(--text-muted)', fontWeight: 700 }}>
+              Belum ada riwayat pengantaran.
+            </div>
+          ) : (
+            history.map(order => (
+              <div key={order.id} className="soft-list-card" style={{ borderLeft: '4px solid var(--success)' }}>
+                <div className="flex justify-between items-center">
+                  <div>
+                    <div className="flex items-center gap-2 mb-1">
+                      <span style={{ fontWeight: 900, fontSize: '0.9rem' }}>{order.ticketId}</span>
+                      <span className="badge badge-success">SELESAI</span>
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                      {order.vehicle?.plateNumber} — {order.vehicle?.brand} {order.vehicle?.model}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                      {order.customer?.name} • {order.mitra?.name}
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+                      {new Date(order.createdAt).toLocaleDateString('id-ID')}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       )}
     </div>

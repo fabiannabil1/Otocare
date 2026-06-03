@@ -172,3 +172,77 @@ export const createDriver = async (req: Request, res: Response) => {
     res.status(400).json({ error: err.message });
   }
 };
+
+// ========== MITRA DRIVER MANAGEMENT ==========
+
+// GET /api/v1/admin/mitra/:mitraId/drivers
+export const getMitraDrivers = async (req: Request, res: Response) => {
+  try {
+    const drivers = await adminService.getMitraDrivers(req.params.mitraId as string);
+    res.json({ data: drivers });
+  } catch (err: any) {
+    res.status(404).json({ error: err.message });
+  }
+};
+
+// POST /api/v1/admin/mitra/:mitraId/drivers
+export const addDriverToMitra = async (req: Request, res: Response) => {
+  try {
+    const { name, phone, password, address } = req.body;
+    if (!name || !phone || !password) {
+      res.status(400).json({ error: 'Nama, nomor HP, dan password wajib diisi.' });
+      return;
+    }
+    const driver = await adminService.addDriverToMitra(req.params.mitraId as string, { name, phone, password, address });
+    res.status(201).json({ message: 'Driver berhasil ditambahkan ke mitra.', data: driver });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// DELETE /api/v1/admin/mitra/:mitraId/drivers/:driverId
+export const removeDriverFromMitra = async (req: Request, res: Response) => {
+  try {
+    await adminService.removeDriverFromMitra(req.params.mitraId as string, req.params.driverId as string);
+    res.json({ message: 'Driver berhasil dihapus dari mitra.' });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// ========== MITRA MECHANIC MANAGEMENT ==========
+
+// GET /api/v1/admin/mitra/:mitraId/mechanics
+export const getMitraMechanics = async (req: Request, res: Response) => {
+  try {
+    const mechanics = await adminService.getMitraMechanics(req.params.mitraId as string);
+    res.json({ data: mechanics });
+  } catch (err: any) {
+    res.status(404).json({ error: err.message });
+  }
+};
+
+// POST /api/v1/admin/mitra/:mitraId/mechanics
+export const addMechanicToMitra = async (req: Request, res: Response) => {
+  try {
+    const { name, phone, password, address } = req.body;
+    if (!name || !phone || !password) {
+      res.status(400).json({ error: 'Nama, nomor HP, dan password wajib diisi.' });
+      return;
+    }
+    const mechanic = await adminService.addMechanicToMitra(req.params.mitraId as string, { name, phone, password, address });
+    res.status(201).json({ message: 'Mekanik berhasil ditambahkan ke mitra.', data: mechanic });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// PUT /api/v1/admin/mitra/:mitraId/mechanics/:mechanicId
+export const updateMechanicStatus = async (req: Request, res: Response) => {
+  try {
+    const mechanic = await adminService.updateMechanicStatus(req.params.mitraId as string, req.params.mechanicId as string, req.body);
+    res.json({ message: 'Data mekanik berhasil diupdate.', data: mechanic });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+};
